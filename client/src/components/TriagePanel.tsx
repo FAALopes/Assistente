@@ -227,10 +227,9 @@ function TriagePanel({ open, onClose, emails, onComplete }: TriagePanelProps) {
     {
       title: 'Razão',
       key: 'reason',
-      width: 250,
-      ellipsis: true,
+      width: 340,
       render: (_: unknown, item: TriageItem) => (
-        <Text type="secondary" style={{ fontSize: 11, fontStyle: 'italic' }}>{item.reason}</Text>
+        <span style={{ fontSize: 13, color: '#1f1f1f', lineHeight: 1.35, whiteSpace: 'normal', wordBreak: 'break-word' }}>{item.reason}</span>
       ),
     },
     {
