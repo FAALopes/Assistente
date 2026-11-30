@@ -77,7 +77,12 @@ router.get('/', async (req: Request, res: Response) => {
     const allowedSortFields = ['from', 'subject', 'receivedAt', 'folder', 'category'];
     const field = typeof sortField === 'string' && allowedSortFields.includes(sortField) ? sortField : 'receivedAt';
     const direction = sortOrder === 'ascend' ? 'asc' : 'desc';
-    const orderBy = { [field]: direction };
+    // AGORA groups the mail by mailbox, in the same order as the accounts in the sidebar
+    // (unless the user sorted by a column)
+    const isAgora = req.query.agora === '1' || req.query.agora === 'true';
+    const orderBy: any = isAgora && !sortField
+      ? [{ account: { sortOrder: 'asc' } }, { account: { createdAt: 'desc' } }, { receivedAt: 'desc' }]
+      : { [field]: direction };
 
     const [emails, total] = await Promise.all([
       prisma.email.findMany({
