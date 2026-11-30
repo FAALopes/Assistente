@@ -23,7 +23,7 @@ import {
   CheckCircleOutlined,
   SortAscendingOutlined,
 } from '@ant-design/icons';
-import type { Email, TriageAction, TriageClassification } from '../types';
+import type { Email, EmailAccount, TriageAction, TriageClassification } from '../types';
 import { triageJunkEmails, executeTriageActions, recordTriageOverride } from '../api';
 
 const { Text, Title } = Typography;
@@ -33,6 +33,7 @@ interface TriagePanelProps {
   onClose: () => void;
   emails: Email[];
   onComplete: () => void;
+  accounts?: EmailAccount[];
 }
 
 interface TriageItem {
@@ -45,7 +46,7 @@ interface TriageItem {
   checked: boolean;
 }
 
-function TriagePanel({ open, onClose, emails, onComplete }: TriagePanelProps) {
+function TriagePanel({ open, onClose, emails, onComplete, accounts }: TriagePanelProps) {
   const [items, setItems] = useState<TriageItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [executing, setExecuting] = useState(false);
@@ -194,6 +195,7 @@ function TriagePanel({ open, onClose, emails, onComplete }: TriagePanelProps) {
 
 
 
+  const accountById = new Map((accounts || []).map((a) => [a.id, a]));
   const triageColumns = [
     {
       title: '',
@@ -203,6 +205,22 @@ function TriagePanel({ open, onClose, emails, onComplete }: TriagePanelProps) {
       render: (_: unknown, item: TriageItem) => (
         <Checkbox checked={item.checked} onChange={() => toggleCheck(item.emailId)} />
       ),
+    },
+    {
+      title: 'Caixa',
+      key: 'account',
+      width: 130,
+      ellipsis: true,
+      render: (_: unknown, item: TriageItem) => {
+        const acc = accountById.get(item.email.accountId);
+        const name = acc?.displayName || acc?.email || item.email.account?.email || '';
+        return (
+          <span title={acc?.email || name} style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '100%' }}>
+            {acc?.color && <span style={{ width: 8, height: 8, borderRadius: '50%', background: acc.color, flexShrink: 0 }} />}
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+          </span>
+        );
+      },
     },
     {
       title: 'Nome',

@@ -642,6 +642,7 @@ function App() {
       />
       <TriagePanel
         open={triageOpen}
+        accounts={accounts}
         onClose={() => setTriageOpen(false)}
         emails={emails}
         onComplete={() => {
