@@ -102,7 +102,8 @@ export async function createImapAccount(p: ImapCreateParams): Promise<EmailAccou
 export async function getEmails(
   params?: EmailFilters,
 ): Promise<PaginatedResponse<Email>> {
-  const { agora, ...rest } = params || {};
+  const { agora, spam, ...rest0 } = params || {};
+  const rest: Record<string, unknown> = spam ? { ...rest0, spam: 1 } : rest0;
   const { data } = await api.get<PaginatedResponse<Email>>('/api/emails', {
     params: agora ? { ...rest, agora: 1 } : rest,
   });

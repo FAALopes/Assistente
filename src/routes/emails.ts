@@ -57,6 +57,14 @@ router.get('/', async (req: Request, res: Response) => {
       if (skip.length > 0) where.NOT = skip;
     }
 
+    // "SPAM": everything sitting in the junk folder of every mailbox
+    if (req.query.spam === '1' || req.query.spam === 'true') {
+      const ids = (await prisma.emailAccount.findMany({ select: { id: true } })).map((a) => a.id);
+      const junk = await resolveFolderIdForAccounts(ids, 'junkemail');
+      const pairs = [...junk.entries()].map(([accountId, folder]) => ({ accountId, folder }));
+      where.AND = [{ OR: pairs.length > 0 ? pairs : [{ id: '__none__' }] }];
+    }
+
     if (search && typeof search === 'string') {
       where.OR = [
         { from: { contains: search, mode: 'insensitive' } },

@@ -253,7 +253,7 @@ function EmailList({
   const accountById = new Map(accounts.map((a) => [a.id, a]));
   const columns: ColumnsType<Email> = [
     // AGORA mixes every mailbox, so each row says which one it belongs to
-    ...(filters.agora ? [{
+    ...(filters.agora || filters.spam ? [{
       title: 'Caixa',
       key: 'account',
       width: 170,

@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Layout, Button, Typography, Space, message, Spin, Modal, Tooltip } from 'antd';
 import {
   DeleteOutlined,
+  StopOutlined,
   ClockCircleOutlined,
   SyncOutlined,
   SettingOutlined,
@@ -72,7 +73,9 @@ function App() {
     page: 1,
     limit: 20000, // whole folder, no pagination
   });
-  const isJunkFolder = filters.folder === 'junkemail';
+  // Junk view = the SPAM button, or a mailbox's own junk folder picked in the sidebar
+  const isJunkFolder = !!filters.spam || (!!filters.folder
+    && Object.values(foldersByAccount).flat().some((f) => f.id === filters.folder && f.wellKnownName === 'junkemail'));
   const [previewEmail, setPreviewEmail] = useState<Email | null>(null);
   const [syncAuto, setSyncAuto] = useState(false);
   const [composeMode, setComposeMode] = useState<ComposeMode | null>(null);
@@ -368,10 +371,10 @@ function App() {
             selectedAccountId={filters.account}
             selectedFolder={filters.folder}
             onSelectAccount={(accountId) =>
-              handleFilterChange({ account: accountId, agora: undefined })
+              handleFilterChange({ account: accountId, agora: undefined, spam: undefined })
             }
             onSelectFolder={(folder) =>
-              handleFilterChange({ folder, agora: undefined })
+              handleFilterChange({ folder, agora: undefined, spam: undefined })
             }
             onAccountUpdated={fetchAccounts}
             onSyncAccount={handleSync}
@@ -395,8 +398,8 @@ function App() {
         >
           <Space size={0}>
             <Button
-              type={tab === 'mail' && !filters.agora ? 'primary' : 'text'}
-              onClick={() => { setTab('mail'); if (filters.agora) handleFilterChange({ agora: undefined }); }}
+              type={tab === 'mail' && !filters.agora && !filters.spam ? 'primary' : 'text'}
+              onClick={() => { setTab('mail'); if (filters.agora || filters.spam) handleFilterChange({ agora: undefined, spam: undefined }); }}
               style={{ fontWeight: 600 }}
             >
               Emails
@@ -412,11 +415,29 @@ function App() {
                   handleFilterChange(
                     on
                       ? { agora: undefined }
-                      : { agora: true, account: undefined, folder: undefined, category: undefined, search: undefined },
+                      : { agora: true, spam: undefined, account: undefined, folder: undefined, category: undefined, search: undefined },
                   );
                 }}
               >
                 AGORA
+              </Button>
+            </Tooltip>
+            <Tooltip title="Tudo o que está no Lixo eletrónico de todas as caixas">
+              <Button
+                type={tab === 'mail' && filters.spam ? 'primary' : 'text'}
+                icon={<StopOutlined />}
+                style={{ fontWeight: 600 }}
+                onClick={() => {
+                  const on = tab === 'mail' && filters.spam;
+                  setTab('mail');
+                  handleFilterChange(
+                    on
+                      ? { spam: undefined }
+                      : { spam: true, agora: undefined, account: undefined, folder: undefined, category: undefined, search: undefined },
+                  );
+                }}
+              >
+                SPAM
               </Button>
             </Tooltip>
             <Button
