@@ -634,7 +634,7 @@ function App() {
         onClose={() => setActionsOpen(false)}
         accounts={accounts}
       />
-      <ConfigPanel open={configOpen} onClose={() => setConfigOpen(false)} />
+      <ConfigPanel open={configOpen} onClose={() => setConfigOpen(false)} onAccountUpdated={fetchAccounts} />
       <CategoriesPanel
         open={categoriesOpen}
         onClose={() => setCategoriesOpen(false)}

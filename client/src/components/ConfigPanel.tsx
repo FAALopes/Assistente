@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Drawer, Form, Input, Button, Space, Typography, Alert, message, Divider, Tag } from 'antd';
-import { KeyOutlined, CheckCircleOutlined, ExperimentOutlined } from '@ant-design/icons';
+import { KeyOutlined, CheckCircleOutlined, ExperimentOutlined, WindowsOutlined, MailOutlined, GoogleOutlined } from '@ant-design/icons';
+import AddImapModal from './AddImapModal';
 import { getAppConfig, updateAppConfig, testAzureConfig, type AppConfig } from '../api';
 
 const { Text, Paragraph, Link } = Typography;
@@ -8,9 +9,12 @@ const { Text, Paragraph, Link } = Typography;
 interface Props {
   open: boolean;
   onClose: () => void;
+  onAccountUpdated?: () => void;
 }
 
-function ConfigPanel({ open, onClose }: Props) {
+function ConfigPanel({ open, onClose, onAccountUpdated }: Props) {
+  const [imapModalOpen, setImapModalOpen] = useState(false);
+  const [gmailModalOpen, setGmailModalOpen] = useState(false);
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -88,6 +92,40 @@ function ConfigPanel({ open, onClose }: Props) {
       onClose={onClose}
       width={600}
     >
+      <Typography.Title level={5} style={{ marginTop: 0 }}>Contas de email</Typography.Title>
+      <Paragraph type="secondary" style={{ fontSize: 12 }}>
+        Adicionar uma caixa nova, ou voltar a adicionar uma conta Microsoft que já existe para renovar
+        as permissões (os emails e as classificações mantêm-se).
+      </Paragraph>
+      <Space wrap>
+        <Button icon={<WindowsOutlined style={{ color: '#0078d4' }} />} href="/auth/microsoft">
+          Adicionar conta Microsoft
+        </Button>
+        <Button icon={<MailOutlined />} onClick={() => setImapModalOpen(true)}>
+          Adicionar conta IMAP
+        </Button>
+        <Button icon={<GoogleOutlined style={{ color: '#ea4335' }} />} onClick={() => setGmailModalOpen(true)}>
+          Adicionar conta Gmail
+        </Button>
+      </Space>
+      <div style={{ fontSize: 11, color: '#8c8c8c', marginTop: 6 }}>Gmail requer App Password (2FA activo)</div>
+      <AddImapModal
+        open={imapModalOpen}
+        onClose={() => setImapModalOpen(false)}
+        onCreated={() => onAccountUpdated?.()}
+      />
+      <AddImapModal
+        open={gmailModalOpen}
+        onClose={() => setGmailModalOpen(false)}
+        onCreated={() => onAccountUpdated?.()}
+        title="Adicionar conta Gmail"
+        presetHost="imap.gmail.com"
+        presetPort={993}
+        presetTls={true}
+        passwordHelp="Usa a App Password de 16 chars (nao a password normal da conta Google)"
+      />
+      <Divider />
+
       <Typography.Title level={5}>Credenciais Azure (Microsoft)</Typography.Title>
       <Paragraph type="secondary" style={{ fontSize: 12 }}>
         Estas credenciais permitem à aplicação aceder às tuas caixas Microsoft (Outlook, Hotmail, O365).

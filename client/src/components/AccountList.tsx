@@ -22,7 +22,6 @@ import {
 import type { EmailAccount, FoldersByAccount } from '../types';
 import { updateAccount, moveAccount } from '../api';
 import { COLOR_PALETTE } from '../constants/colorPalette';
-import AddImapModal from './AddImapModal';
 
 const { Text } = Typography;
 
@@ -228,8 +227,6 @@ function AccountList({
   const editInputRef = useRef<InputRef>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => loadCollapsed());
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => loadExpandedFolders());
-  const [imapModalOpen, setImapModalOpen] = useState(false);
-  const [gmailModalOpen, setGmailModalOpen] = useState(false);
 
   useEffect(() => {
     if (editingId && editInputRef.current) {
@@ -510,52 +507,6 @@ function AccountList({
             </div>
           );
         }}
-      />
-
-      <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <Button
-          icon={<WindowsOutlined style={{ color: '#0078d4' }} />}
-          block
-          href="/auth/microsoft"
-        >
-          Adicionar conta Microsoft
-        </Button>
-        <Button
-          icon={<MailOutlined />}
-          block
-          onClick={() => setImapModalOpen(true)}
-        >
-          Adicionar conta IMAP
-        </Button>
-        <Button
-          icon={<GoogleOutlined style={{ color: '#ea4335' }} />}
-          block
-          onClick={() => setGmailModalOpen(true)}
-        >
-          Adicionar conta Gmail
-        </Button>
-        <Text
-          type="secondary"
-          style={{ fontSize: 11, textAlign: 'center' }}
-        >
-          Gmail requer App Password (2FA activo)
-        </Text>
-      </div>
-
-      <AddImapModal
-        open={imapModalOpen}
-        onClose={() => setImapModalOpen(false)}
-        onCreated={() => onAccountUpdated?.()}
-      />
-      <AddImapModal
-        open={gmailModalOpen}
-        onClose={() => setGmailModalOpen(false)}
-        onCreated={() => onAccountUpdated?.()}
-        title="Adicionar conta Gmail"
-        presetHost="imap.gmail.com"
-        presetPort={993}
-        presetTls={true}
-        passwordHelp="Usa a App Password de 16 chars (nao a password normal da conta Google)"
       />
 
       {menu && menuAccount && (
