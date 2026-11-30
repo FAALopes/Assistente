@@ -251,6 +251,12 @@ function EmailList({
   };
 
   const accountById = new Map(accounts.map((a) => [a.id, a]));
+  // The folder being shown (if any), for the "name — N emails, M por ler" header
+  const openFolder = filters.folder && !filters.agora && !filters.spam
+    ? (filters.account
+        ? (foldersByAccount?.[filters.account] || []).find((f) => f.id === filters.folder)
+        : Object.values(foldersByAccount || {}).flat().find((f) => f.id === filters.folder)) || null
+    : null;
   const columns: ColumnsType<Email> = [
     // AGORA mixes every mailbox, so each row says which one it belongs to
     ...(filters.agora || filters.spam ? [{
@@ -442,7 +448,15 @@ function EmailList({
           onChange={(val) => onFilterChange({ category: val })}
         />
         <span style={{ color: '#8c8c8c', fontSize: 13, marginLeft: 'auto' }}>
-          {emails.length < total ? `a mostrar ${emails.length} de ` : ''}{total} email{total !== 1 ? 's' : ''}
+          {openFolder ? (
+            <>
+              <strong style={{ color: '#262626' }}>{openFolder.label}</strong>
+              {' — '}{openFolder.count} email{openFolder.count !== 1 ? 's' : ''}, <span style={{ color: openFolder.unreadCount ? '#1677ff' : undefined, fontWeight: openFolder.unreadCount ? 600 : 400 }}>{openFolder.unreadCount || 0} por ler</span>
+              {(filters.search || filters.category) ? ` · ${total} com este filtro` : ''}
+            </>
+          ) : (
+            <>{emails.length < total ? `a mostrar ${emails.length} de ` : ''}{total} email{total !== 1 ? 's' : ''}</>
+          )}
         </span>
       </div>
 

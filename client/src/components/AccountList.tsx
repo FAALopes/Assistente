@@ -118,6 +118,34 @@ function saveExpandedFolders(s: Set<string>): void {
   } catch { /* storage unavailable */ }
 }
 
+// Unread of a folder plus everything below it, computed once per folder list
+const subtreeCache = new WeakMap<object, Map<string, number>>();
+function subtreeUnread(folders: Array<{ id: string; unreadCount?: number; parentId?: string | null }>): Map<string, number> {
+  const hit = subtreeCache.get(folders);
+  if (hit) return hit;
+  const kids = new Map<string, string[]>();
+  for (const f of folders) {
+    if (!f.parentId) continue;
+    const l = kids.get(f.parentId);
+    if (l) l.push(f.id); else kids.set(f.parentId, [f.id]);
+  }
+  const own = new Map(folders.map((f) => [f.id, f.unreadCount || 0]));
+  const out = new Map<string, number>();
+  const visit = (id: string, guard: Set<string>): number => {
+    const done = out.get(id);
+    if (done !== undefined) return done;
+    if (guard.has(id)) return 0;
+    guard.add(id);
+    let sum = own.get(id) || 0;
+    for (const c of kids.get(id) || []) sum += visit(c, guard);
+    out.set(id, sum);
+    return sum;
+  };
+  for (const f of folders) visit(f.id, new Set());
+  subtreeCache.set(folders, out);
+  return out;
+}
+
 function renderFolderTree(
   folders: Array<{ id: string; label: string; count: number; unreadCount?: number; parentId?: string | null; wellKnownName?: string | null; depth?: number }>,
   accountId: string,
@@ -152,6 +180,12 @@ function renderFolderTree(
         const wk = folder.wellKnownName || folder.id;
         const icon = folderIcons[wk] || <FolderOutlined />;
         const color = folderColors[wk] || '#8c8c8c';
+        const ownUnread = folder.unreadCount || 0;
+        // A closed folder also counts what is hidden in its subfolders
+        const rolled = hasChildren && !isExpanded;
+        const unread = rolled ? (subtreeUnread(folders).get(folder.id) || 0) : ownUnread;
+        const tip = `${folder.label} — ${folder.count} email${folder.count === 1 ? '' : 's'}, ${ownUnread} por ler`
+          + (rolled && unread !== ownUnread ? ` (${unread} por ler com as subpastas)` : '');
         return (
           <div key={folder.id}>
             <div
@@ -170,7 +204,7 @@ function renderFolderTree(
               onMouseEnter={(e) => { if (!isSelected) (e.currentTarget as HTMLDivElement).style.background = '#f5f5f5'; }}
               onMouseLeave={(e) => { if (!isSelected) (e.currentTarget as HTMLDivElement).style.background = 'transparent'; }}
               onClick={(e) => { e.stopPropagation(); onSelectFolder(folder.id); }}
-              title={folder.label}
+              title={tip}
             >
               <Space size={2} style={{ minWidth: 0, flex: 1 }}>
                 <span
@@ -187,18 +221,18 @@ function renderFolderTree(
                   {hasChildren ? (isExpanded ? <CaretDownOutlined /> : <CaretRightOutlined />) : null}
                 </span>
                 <span style={{ color, fontSize: 13 }}>{icon}</span>
-                <Text style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <Text style={{ fontSize: 12, fontWeight: unread > 0 ? 700 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {folder.label}
                 </Text>
               </Space>
-              <Text type="secondary" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
-                {folder.count}
-                {folder.unreadCount ? (
-                  <span style={{ color: '#1677ff', fontWeight: 600, marginLeft: 4 }}>
-                    ({folder.unreadCount})
-                  </span>
-                ) : null}
-              </Text>
+              {unread > 0 && (
+                <span style={{
+                  background: '#1677ff', color: '#fff', fontSize: 11, fontWeight: 600, lineHeight: '18px',
+                  minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9, textAlign: 'center', flexShrink: 0, marginLeft: 4,
+                }}>
+                  {unread}
+                </span>
+              )}
             </div>
             {hasChildren && isExpanded && renderFolderTree(
               folders, accountId, folder.id, expanded, selectedAccountId, selectedFolder, toggleExpand, onSelectFolder, level + 1,
