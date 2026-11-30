@@ -157,10 +157,16 @@ function renderFolderTree(
   onSelectFolder: (folderId: string) => void,
   level = 0,
 ): React.ReactNode {
-  const children = folders.filter(f => (f.parentId || null) === parentId);
+  // Inbox is always 1st and Sent always 2nd. Some servers nest Sent inside another folder
+  // (Gmail: "[Gmail]/Correio enviado"; others: "INBOX.Sent"), so it is shown at the top level.
+  const isSent = (f: { wellKnownName?: string | null }) => f.wellKnownName === 'sentitems';
+  const children = folders.filter(f =>
+    parentId === null
+      ? (f.parentId || null) === null || isSent(f)
+      : f.parentId === parentId && !isSent(f));
   if (children.length === 0) return null;
   // Sort: wellKnown folders first in canonical order, then alphabetical
-  const wellKnownOrder = ['inbox', 'drafts', 'sentitems', 'junkemail', 'archive', 'deleteditems', 'outbox'];
+  const wellKnownOrder = ['inbox', 'sentitems', 'drafts', 'junkemail', 'archive', 'deleteditems', 'outbox'];
   const wkIdx = (wk: string | null | undefined) => {
     const i = wellKnownOrder.indexOf(wk || '');
     return i === -1 ? 99 : i;
@@ -173,7 +179,7 @@ function renderFolderTree(
   return (
     <>
       {children.map(folder => {
-        const hasChildren = folders.some(f => f.parentId === folder.id);
+        const hasChildren = folders.some(f => f.parentId === folder.id && !isSent(f));
         const key = `${accountId}:${folder.id}`;
         const isExpanded = expanded.has(key);
         const isSelected = selectedAccountId === accountId && selectedFolder === folder.id;
