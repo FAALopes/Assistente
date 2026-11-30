@@ -17,7 +17,7 @@ import syncRoutes from './routes/sync';
 import archiveRoutes from './routes/archive';
 import categoryRoutes from './routes/categories';
 import { startAutoCleanup, runCleanup } from './services/autoCleanup';
-import { cleanupOrphanJobs } from './services/syncJob';
+import { cleanupOrphanJobs, startAutoSync } from './services/syncJob';
 import { requireAuth, requireAuthOrCronToken } from './middleware/auth';
 
 export const prisma = new PrismaClient();
@@ -116,5 +116,7 @@ process.on('SIGTERM', async () => {
 app.listen(PORT, () => {
   console.log(`Assistente backend running on port ${PORT}`);
   startAutoCleanup();
-  cleanupOrphanJobs().catch(e => console.error('[SyncJob] cleanup orphans failed:', e));
+  cleanupOrphanJobs()
+    .catch(e => console.error('[SyncJob] cleanup orphans failed:', e))
+    .finally(() => startAutoSync());
 });

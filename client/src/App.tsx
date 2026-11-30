@@ -31,7 +31,7 @@ import EmailActionsPanel from './components/EmailActionsPanel';
 import ConfigPanel from './components/ConfigPanel';
 import CategoriesPanel from './components/CategoriesPanel';
 import { reloadCategories } from './categories';
-import { getAccounts, getEmails, getFoldersByAccount, syncEmails, getSyncStatus, cancelSyncJob, getSuggestions, deleteEmail, previewRuleApplication, applyRules, getRecentApplications, logout } from './api';
+import { getAccounts, getEmails, getFoldersByAccount, syncEmails, getSyncStatus, getLatestSyncJob, cancelSyncJob, getSuggestions, deleteEmail, previewRuleApplication, applyRules, getRecentApplications, logout } from './api';
 import type {
   EmailAccount,
   Email,
@@ -146,28 +146,33 @@ function App() {
     fetchEmails();
   }, [fetchEmails]);
 
-  // Accounts that failed with re-auth error this session — skip until page reload
+  // Accounts that failed with re-auth error this session
   const brokenAccountsRef = useRef<Set<string>>(new Set());
-  // Auto-sync tick: every 60s, if tab is visible and some account is due, trigger per-account sync
+  // Automatic sync runs on the SERVER (even with the browser closed). The page only watches
+  // for a newly finished job and quietly reloads the list when it brought changes.
+  const lastSeenJobRef = useRef<string | null>(null);
   useEffect(() => {
-    const tick = async () => {
-      if (document.hidden) return;
-      if (syncing) return;
-      const now = Date.now();
-      // Every account that is due syncs in ONE job, all at the same time (like Outlook)
-      const due = accounts.filter((acc) => {
-        if (!acc.autoSyncMinutes) return false;
-        if (brokenAccountsRef.current.has(acc.id)) return false;
-        const last = acc.lastSyncAt ? new Date(acc.lastSyncAt).getTime() : 0;
-        return now - last >= acc.autoSyncMinutes * 60_000;
-      });
-      if (due.length > 0) handleSync(due.map((a) => a.id), true);
+    const check = async () => {
+      if (document.hidden || syncing) return;
+      try {
+        const job = await getLatestSyncJob();
+        if (!job || job.status === 'running' || job.status === 'queued') return;
+        const first = lastSeenJobRef.current === null;
+        if (lastSeenJobRef.current === job.id) return;
+        lastSeenJobRef.current = job.id;
+        if (first) return; // state at page load is already what the lists show
+        fetchAccounts();
+        if (job.emailsSynced > 0 || job.emailsRemoved > 0) {
+          fetchEmails();
+          fetchFolders();
+        }
+      } catch { /* next round */ }
     };
-    const id = setInterval(tick, 60_000);
-    tick();
+    const id = setInterval(check, 30_000);
+    check();
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accounts, syncing]);
+  }, [syncing, fetchEmails, fetchFolders, fetchAccounts]);
 
   const handleSync = async (accountIds?: string | string[], auto = false) => {
     if (syncing) return;

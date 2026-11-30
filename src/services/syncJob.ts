@@ -513,3 +513,36 @@ export async function getJobStatus(id: string): Promise<any> {
 export async function getLatestJob(): Promise<any> {
   return prisma.syncJob.findFirst({ orderBy: { startedAt: 'desc' } });
 }
+
+// ---------------------------------------------------------------------------
+// Automatic sync, driven by the SERVER (works with every browser closed).
+// Once a minute: every account whose autoSyncMinutes has elapsed since its last
+// sync (or last attempt, so a failing account is not retried every minute) goes
+// into ONE parallel job. Nothing starts while another job is running.
+// ---------------------------------------------------------------------------
+const lastAutoAttempt = new Map<string, number>();
+
+async function autoSyncTick(): Promise<void> {
+  if (RUNNING_JOBS.size > 0) return;
+  const accounts = await prisma.emailAccount.findMany({
+    where: { autoSyncMinutes: { not: null }, provider: { in: ['MICROSOFT', 'IMAP'] } },
+    select: { id: true, autoSyncMinutes: true, lastSyncAt: true },
+  });
+  const now = Date.now();
+  const due = accounts.filter((a) => {
+    if (!a.autoSyncMinutes || a.autoSyncMinutes < 1) return false;
+    const last = Math.max(a.lastSyncAt ? a.lastSyncAt.getTime() : 0, lastAutoAttempt.get(a.id) || 0);
+    return now - last >= a.autoSyncMinutes * 60_000;
+  });
+  if (due.length === 0) return;
+  for (const a of due) lastAutoAttempt.set(a.id, now);
+  const jobId = await startSyncJob(due.map((a) => a.id));
+  console.log(`[AutoSync] job ${jobId} for ${due.length} account(s)`);
+}
+
+export function startAutoSync(): void {
+  setInterval(() => {
+    autoSyncTick().catch((e) => console.error('[AutoSync] tick failed:', e?.message || e));
+  }, 60_000);
+  console.log('[AutoSync] server scheduler on (checks every 60 s)');
+}
