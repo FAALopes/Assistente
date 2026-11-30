@@ -262,7 +262,7 @@ function EmailList({
     ...(filters.agora || filters.spam ? [{
       title: 'Caixa',
       key: 'account',
-      width: 170,
+      width: 96,
       ellipsis: true,
       render: (_: unknown, record: Email) => {
         const acc = accountById.get(record.accountId);
@@ -279,7 +279,7 @@ function EmailList({
       title: 'De',
       dataIndex: 'from',
       key: 'from',
-      width: 180,
+      width: 165,
       ellipsis: true,
       sorter: true,
       sortOrder: filters.sortField === 'from' ? filters.sortOrder : undefined,
@@ -330,7 +330,7 @@ function EmailList({
       title: 'Categoria',
       dataIndex: 'category',
       key: 'category',
-      width: 130,
+      width: 128,
       render: (category: EmailCategory, record: Email) => (
         <Select
           size="small"
@@ -365,19 +365,21 @@ function EmailList({
       title: 'Data',
       dataIndex: 'receivedAt',
       key: 'receivedAt',
-      width: 95,
+      width: 104,
       sorter: true,
       sortOrder: filters.sortField === 'receivedAt' ? filters.sortOrder : undefined,
       defaultSortOrder: !filters.sortField ? 'descend' as const : undefined,
       render: (date: string) => {
         const d = new Date(date);
         const now = new Date();
-        const sameDay = d.toDateString() === now.toDateString();
+        // Always the date AND the time; the year only when it is not the current one
+        const day = d.toLocaleDateString('pt-PT', d.getFullYear() === now.getFullYear()
+          ? { day: '2-digit', month: '2-digit' }
+          : { day: '2-digit', month: '2-digit', year: '2-digit' });
+        const time = d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
         return (
-          <span style={{ fontSize: 11, color: '#595959' }}>
-            {sameDay
-              ? d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })
-              : d.toLocaleDateString('pt-PT', { day: '2-digit', month: '2-digit', year: '2-digit' })}
+          <span style={{ fontSize: 11, color: '#595959', whiteSpace: 'nowrap' }} title={d.toLocaleString('pt-PT')}>
+            {day} {time}
           </span>
         );
       },
@@ -466,6 +468,7 @@ function EmailList({
         rowKey="id"
         size="small"
         rowSelection={{
+          columnWidth: 36,
           selectedRowKeys: selectedIds,
           onChange: (keys) => onSelectionChange(keys as string[]),
         }}
@@ -496,7 +499,9 @@ function EmailList({
         }}
         pagination={false}
         virtual
-        scroll={{ y: tableHeight }}
+        // Fixed columns add up to ~570 px; x keeps at least ~300 px for the subject
+        // (below that the table scrolls sideways instead of crushing it)
+        scroll={{ y: tableHeight, x: 870 }}
         style={{
           background: '#fff',
           borderRadius: '0 0 8px 8px',

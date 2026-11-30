@@ -148,6 +148,26 @@ function App() {
 
   // Accounts that failed with re-auth error this session
   const brokenAccountsRef = useRef<Set<string>>(new Set());
+
+  // When the email open on the right leaves the list (deleted, moved to a folder, bulk action,
+  // triage...) show its neighbour: the next one that is still there, else the previous one.
+  // Only within the same view: changing folder/filter keeps whatever is open.
+  const prevListRef = useRef<{ emails: Email[]; view: string }>({ emails: [], view: '' });
+  useEffect(() => {
+    const view = JSON.stringify({ ...filters, page: undefined, limit: undefined });
+    const prev = prevListRef.current;
+    prevListRef.current = { emails, view };
+    if (!previewEmail || prev.view !== view) return;
+    if (emails.some((e) => e.id === previewEmail.id)) return;
+    const i = prev.emails.findIndex((e) => e.id === previewEmail.id);
+    if (i === -1) return;
+    const still = new Set(emails.map((e) => e.id));
+    const next = prev.emails.slice(i + 1).find((e) => still.has(e.id))
+      || prev.emails.slice(0, i).reverse().find((e) => still.has(e.id))
+      || null;
+    setPreviewEmail(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emails]);
   // Automatic sync runs on the SERVER (even with the browser closed). The page only watches
   // for a newly finished job and quietly reloads the list when it brought changes.
   const lastSeenJobRef = useRef<string | null>(null);
@@ -260,16 +280,8 @@ function App() {
   };
 
   const handleDeleteEmail = async (id: string) => {
-    // If the deleted email is the one open on the right, show the next one of the list
-    // (or the previous one when it was the last)
-    const openNext = () => {
-      if (previewEmail?.id !== id) return;
-      const i = emails.findIndex((e) => e.id === id);
-      setPreviewEmail(i === -1 ? null : emails[i + 1] || emails[i - 1] || null);
-    };
     try {
       await deleteEmail(id);
-      openNext();
       message.success('Email apagado');
       fetchEmails();
       fetchFolders();
@@ -575,6 +587,7 @@ function App() {
                 />
               </Spin>
             </div>
+            {previewEmail && (
             <div style={{
               flex: 1,
               minWidth: 320,
@@ -624,12 +637,9 @@ function App() {
                     <EmailBody emailId={previewEmail.id} fallbackPreview={previewEmail.bodyPreview} />
                   </div>
                 </>
-              ) : (
-                <div style={{ textAlign: 'center', color: '#bfbfbf', paddingTop: 80, fontSize: 13 }}>
-                  Selecciona um email para pre-visualizar
-                </div>
-              )}
+              ) : null}
             </div>
+            )}
           </div>
           </>
           )}

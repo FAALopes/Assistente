@@ -437,17 +437,20 @@ function AccountList({
                   background: bg || (isAccountSelected ? '#e6f4ff' : 'transparent'),
                   color: bg ? fg : undefined,
                   border: isAccountSelected ? '1px solid #91caff' : '1px solid transparent',
+                  // Name and address on the first line, counters on a line of their own:
+                  // side by side the counters covered the name
                   display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
+                  flexDirection: 'column',
+                  alignItems: 'stretch',
+                  gap: 6,
                 }}
                 onClick={() => {
                   if (isEditing) return;
                   toggleCollapsed(account.id);
                 }}
               >
-                <Space size={6} style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ color: bg ? fg : providerColors[account.provider] }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                  <span style={{ color: bg ? fg : providerColors[account.provider], flexShrink: 0 }}>
                     {providerIcons[account.provider]}
                   </span>
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -471,8 +474,8 @@ function AccountList({
                       <>
                         <div
                           style={{
-                            maxWidth: 140,
                             fontSize: 13,
+                            fontWeight: 600,
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap',
@@ -497,13 +500,13 @@ function AccountList({
                       </>
                     )}
                   </div>
-                </Space>
-                <Space size={4}>
+                </div>
+                <Space size={4} style={{ justifyContent: 'flex-end' }}>
                   {isCollapsed && (
                     <Tag
                       color="blue"
-                      style={{ fontSize: 14, margin: 0, padding: '2px 8px', fontWeight: 600 }}
-                      title="Inbox"
+                      style={{ fontSize: 12, margin: 0, padding: '0 6px', fontWeight: 600 }}
+                      title="Caixa de entrada (por ler)"
                     >
                       <InboxOutlined style={{ marginRight: 4 }} />
                       {inboxCount}
@@ -515,8 +518,8 @@ function AccountList({
                   {totalCount > 0 && (
                     <Tag
                       color="default"
-                      style={{ fontSize: 14, margin: 0, padding: '2px 8px', fontWeight: 600 }}
-                      title="Total (nao lidos)"
+                      style={{ fontSize: 12, margin: 0, padding: '0 6px', fontWeight: 600 }}
+                      title="Total da conta (por ler)"
                     >
                       {totalCount}
                       {totalUnread > 0 && (
