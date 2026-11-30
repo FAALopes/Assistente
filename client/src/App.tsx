@@ -260,8 +260,16 @@ function App() {
   };
 
   const handleDeleteEmail = async (id: string) => {
+    // If the deleted email is the one open on the right, show the next one of the list
+    // (or the previous one when it was the last)
+    const openNext = () => {
+      if (previewEmail?.id !== id) return;
+      const i = emails.findIndex((e) => e.id === id);
+      setPreviewEmail(i === -1 ? null : emails[i + 1] || emails[i - 1] || null);
+    };
     try {
       await deleteEmail(id);
+      openNext();
       message.success('Email apagado');
       fetchEmails();
       fetchFolders();
@@ -594,7 +602,7 @@ function App() {
                     <Tooltip title="Apagar (vai para o Lixo)">
                       <Button
                         type="text" size="small" danger icon={<DeleteOutlined />}
-                        onClick={() => { const id = previewEmail.id; setPreviewEmail(null); handleDeleteEmail(id); }}
+                        onClick={() => handleDeleteEmail(previewEmail.id)}
                       />
                     </Tooltip>
                   </div>
