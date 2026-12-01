@@ -14,6 +14,7 @@ import {
   Badge,
   Alert,
   Segmented,
+  Input,
 } from 'antd';
 import {
   DeleteOutlined,
@@ -22,6 +23,8 @@ import {
   ThunderboltOutlined,
   CheckCircleOutlined,
   SortAscendingOutlined,
+  SortDescendingOutlined,
+  FilterOutlined,
 } from '@ant-design/icons';
 import type { Email, EmailAccount, TriageAction, TriageClassification } from '../types';
 import { triageJunkEmails, executeTriageActions, recordTriageOverride } from '../api';
@@ -46,13 +49,32 @@ interface TriageItem {
   checked: boolean;
 }
 
+type SortKey = 'date' | 'sender' | 'email' | 'subject' | 'account' | 'confidence';
+const DEFAULT_DIR: Record<SortKey, 'asc' | 'desc'> = {
+  date: 'desc', sender: 'asc', email: 'asc', subject: 'asc', account: 'asc', confidence: 'desc',
+};
+const norm = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const senderName = (from?: string | null) => {
+  const m = from?.match(/^(.+?)\s*<(.+)>$/);
+  return (m ? m[1] : from || '').replace(/^"|"$/g, '');
+};
+const senderEmail = (from?: string | null) => {
+  const m = from?.match(/^(.+?)\s*<(.+)>$/);
+  return m ? m[2] : (from?.includes('@') ? from : '') || '';
+};
+
 function TriagePanel({ open, onClose, emails, onComplete, accounts }: TriagePanelProps) {
   const [items, setItems] = useState<TriageItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [activeTab, setActiveTab] = useState<TriageAction>('DELETE');
   const [done, setDone] = useState(false);
-  const [sortBy, setSortBy] = useState<'date' | 'sender' | 'confidence'>('sender');
+  const [sortBy, setSortBy] = useState<SortKey>('sender');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [search, setSearch] = useState('');
+  const [accountFilter, setAccountFilter] = useState<string | null>(null);
+  const [confFilter, setConfFilter] = useState<'all' | 'high' | 'mid' | 'low'>('all');
+  const [altOnly, setAltOnly] = useState(false);
 
   const emailMap = new Map(emails.map(e => [e.id, e]));
 
@@ -133,28 +155,64 @@ function TriagePanel({ open, onClose, emails, onComplete, accounts }: TriagePane
     );
   };
 
+  const accountLabel = (item: TriageItem) => {
+    const acc = (accounts || []).find(a => a.id === item.email.accountId);
+    return acc?.displayName || acc?.email || item.email.account?.email || '';
+  };
+
+  const filterActive = !!search.trim() || accountFilter !== null || confFilter !== 'all' || altOnly;
+  const matchesFilter = (i: TriageItem) => {
+    if (accountFilter !== null && i.email.accountId !== accountFilter) return false;
+    if (confFilter === 'high' && i.confidence < 85) return false;
+    if (confFilter === 'mid' && (i.confidence < 60 || i.confidence >= 85)) return false;
+    if (confFilter === 'low' && i.confidence >= 60) return false;
+    if (altOnly && i.currentAction === i.aiAction) return false;
+    const q = norm(search.trim());
+    if (q) {
+      const hay = norm([i.email.from, i.email.subject, i.reason, accountLabel(i)].join(' '));
+      if (!q.split(/\s+/).every(w => hay.includes(w))) return false;
+    }
+    return true;
+  };
+  const visibleItems = items.filter(matchesFilter);
+
   const selectAllInTab = (action: TriageAction, checked: boolean) => {
+    const ids = new Set(visibleItems.filter(i => i.currentAction === action).map(i => i.emailId));
     setItems(prev =>
       prev.map(item =>
-        item.currentAction === action ? { ...item, checked } : item,
+        ids.has(item.emailId) ? { ...item, checked } : item,
       ),
     );
   };
 
+  const changeSort = (key: SortKey) => {
+    setSortBy(key);
+    setSortDir(DEFAULT_DIR[key]);
+  };
+
   const getItemsByAction = (action: TriageAction) => {
-    const filtered = items.filter(i => i.currentAction === action);
+    const filtered = visibleItems.filter(i => i.currentAction === action);
+    const sign = sortDir === 'asc' ? 1 : -1;
+    const cmpStr = (a: string, b: string) => a.localeCompare(b, 'pt', { sensitivity: 'base' });
     return filtered.sort((a, b) => {
-      if (sortBy === 'sender') return (a.email.from || '').localeCompare(b.email.from || '');
-      if (sortBy === 'confidence') return b.confidence - a.confidence;
-      return new Date(b.email.receivedAt).getTime() - new Date(a.email.receivedAt).getTime();
+      let r = 0;
+      if (sortBy === 'sender') r = cmpStr(senderName(a.email.from), senderName(b.email.from));
+      else if (sortBy === 'email') r = cmpStr(senderEmail(a.email.from), senderEmail(b.email.from));
+      else if (sortBy === 'subject') r = cmpStr(a.email.subject || '', b.email.subject || '');
+      else if (sortBy === 'account') r = cmpStr(accountLabel(a), accountLabel(b));
+      else if (sortBy === 'confidence') r = a.confidence - b.confidence;
+      else r = new Date(a.email.receivedAt).getTime() - new Date(b.email.receivedAt).getTime();
+      if (r === 0) r = new Date(a.email.receivedAt).getTime() - new Date(b.email.receivedAt).getTime();
+      return r * sign;
     });
   };
 
   const getCheckedCount = (action: TriageAction) =>
-    items.filter(i => i.currentAction === action && i.checked).length;
+    visibleItems.filter(i => i.currentAction === action && i.checked).length;
 
   const handleExecute = async () => {
-    const checkedItems = items.filter(i => i.checked);
+    // Só executa o que está visível (respeita os filtros)
+    const checkedItems = visibleItems.filter(i => i.checked);
     if (checkedItems.length === 0) {
       message.warning('Nenhum email selecionado');
       return;
@@ -389,9 +447,9 @@ function TriagePanel({ open, onClose, emails, onComplete, accounts }: TriagePane
                 icon={<CheckCircleOutlined />}
                 onClick={handleExecute}
                 loading={executing}
-                disabled={loading || items.filter(i => i.checked).length === 0}
+                disabled={loading || visibleItems.filter(i => i.checked).length === 0}
               >
-                Executar ({items.filter(i => i.checked).length})
+                Executar ({visibleItems.filter(i => i.checked).length})
               </Button>
             </Space>
           </div>
@@ -454,19 +512,86 @@ function TriagePanel({ open, onClose, emails, onComplete, accounts }: TriagePane
               ) : undefined
             }
           />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+            <FilterOutlined style={{ color: '#8c8c8c' }} />
+            <Text type="secondary" style={{ fontSize: 12 }}>Filtrar:</Text>
+            <Input
+              size="small"
+              allowClear
+              type="search"
+              name="flt-triagem"
+              autoComplete="off"
+              placeholder="Nome, email, assunto ou razão"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              style={{ width: 260 }}
+            />
+            {(accounts || []).length > 1 && (
+              <Select
+                size="small"
+                allowClear
+                placeholder="Caixa"
+                value={accountFilter ?? undefined}
+                onChange={(v) => setAccountFilter(v ?? null)}
+                style={{ width: 200 }}
+                options={(accounts || [])
+                  .filter(a => items.some(i => i.email.accountId === a.id))
+                  .map(a => ({ value: a.id, label: a.displayName || a.email }))}
+              />
+            )}
+            <Segmented
+              size="small"
+              value={confFilter}
+              onChange={(v) => setConfFilter(v as typeof confFilter)}
+              options={[
+                { value: 'all', label: 'Todas %' },
+                { value: 'high', label: '≥ 85' },
+                { value: 'mid', label: '60–84' },
+                { value: 'low', label: '< 60' },
+              ]}
+            />
+            <Checkbox checked={altOnly} onChange={(e) => setAltOnly(e.target.checked)}>
+              <Text type="secondary" style={{ fontSize: 12 }}>Só alterados</Text>
+            </Checkbox>
+            {filterActive && (
+              <>
+                <Text type="secondary" style={{ fontSize: 12 }}>{visibleItems.length} de {items.length}</Text>
+                <Button
+                  size="small"
+                  type="link"
+                  onClick={() => { setSearch(''); setAccountFilter(null); setConfFilter('all'); setAltOnly(false); }}
+                >
+                  Limpar filtros
+                </Button>
+              </>
+            )}
+          </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-            <SortAscendingOutlined style={{ color: '#8c8c8c' }} />
+            {sortDir === 'asc'
+              ? <SortAscendingOutlined style={{ color: '#8c8c8c' }} />
+              : <SortDescendingOutlined style={{ color: '#8c8c8c' }} />}
             <Text type="secondary" style={{ fontSize: 12 }}>Ordenar:</Text>
             <Segmented
               size="small"
               value={sortBy}
-              onChange={(val) => setSortBy(val as 'date' | 'sender' | 'confidence')}
+              onChange={(val) => changeSort(val as SortKey)}
               options={[
                 { value: 'date', label: 'Data' },
-                { value: 'sender', label: 'Remetente' },
+                { value: 'sender', label: 'Nome' },
+                { value: 'email', label: 'Email' },
+                { value: 'subject', label: 'Assunto' },
+                ...((accounts || []).length > 1 ? [{ value: 'account', label: 'Caixa' }] : []),
                 { value: 'confidence', label: 'Confiança' },
               ]}
             />
+            <Button
+              size="small"
+              icon={sortDir === 'asc' ? <SortAscendingOutlined /> : <SortDescendingOutlined />}
+              onClick={() => setSortDir(d => (d === 'asc' ? 'desc' : 'asc'))}
+              title="Inverter ordem"
+            >
+              {sortDir === 'asc' ? 'ASC' : 'DESC'}
+            </Button>
           </div>
           <Tabs
             activeKey={activeTab}
