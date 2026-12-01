@@ -449,7 +449,7 @@ function EmailList({
           value={filters.category}
           onChange={(val) => onFilterChange({ category: val })}
         />
-        <span style={{ color: '#8c8c8c', fontSize: 13, marginLeft: 'auto' }}>
+        <span style={{ color: '#595959', fontSize: 14, marginLeft: 'auto', whiteSpace: 'nowrap' }}>
           {openFolder ? (
             <>
               <strong style={{ color: '#262626' }}>{openFolder.label}</strong>
@@ -457,7 +457,16 @@ function EmailList({
               {(filters.search || filters.category) ? ` · ${total} com este filtro` : ''}
             </>
           ) : (
-            <>{emails.length < total ? `a mostrar ${emails.length} de ` : ''}{total} email{total !== 1 ? 's' : ''}</>
+            <>
+              <strong style={{ color: '#262626' }}>
+                {filters.agora ? 'AGORA' : filters.inbnl ? 'INB/NL' : filters.spam ? 'SPAM' : filters.account ? (accountById.get(filters.account)?.email || 'Conta') : 'Todas as caixas'}
+              </strong>
+              {' — '}{emails.length < total ? `a mostrar ${emails.length} de ` : ''}{total} email{total !== 1 ? 's' : ''}
+              {emails.length >= total && (() => {
+                const nl = emails.filter((e) => !e.isRead).length;
+                return <>, <span style={{ color: nl ? '#1677ff' : undefined, fontWeight: nl ? 600 : 400 }}>{nl} por ler</span></>;
+              })()}
+            </>
           )}
         </span>
       </div>
