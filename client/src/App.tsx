@@ -73,6 +73,7 @@ function App() {
   const [filters, setFilters] = useState<EmailFilters>({
     page: 1,
     limit: 20000, // whole folder, no pagination
+    agora: true, // the app opens on AGORA
   });
   // Junk view = the SPAM button, or a mailbox's own junk folder picked in the sidebar
   const isJunkFolder = !!filters.spam || (!!filters.folder
