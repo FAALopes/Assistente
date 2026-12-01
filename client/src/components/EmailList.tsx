@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { Table, Tag, Input, Select, Space, Button, Modal, TreeSelect, message } from 'antd';
+import { Table, Tag, Input, Select, Space, Button, Modal, TreeSelect, Tooltip, message } from 'antd';
 import {
   SearchOutlined,
   DeleteOutlined,
@@ -449,26 +449,33 @@ function EmailList({
           value={filters.category}
           onChange={(val) => onFilterChange({ category: val })}
         />
-        <span style={{ color: '#595959', fontSize: 14, marginLeft: 'auto', whiteSpace: 'nowrap' }}>
-          {openFolder ? (
-            <>
-              <strong style={{ color: '#262626' }}>{openFolder.label}</strong>
-              {' — '}{openFolder.count} email{openFolder.count !== 1 ? 's' : ''}, <span style={{ color: openFolder.unreadCount ? '#1677ff' : undefined, fontWeight: openFolder.unreadCount ? 600 : 400 }}>{openFolder.unreadCount || 0} por ler</span>
-              {(filters.search || filters.category) ? ` · ${total} com este filtro` : ''}
-            </>
-          ) : (
-            <>
-              <strong style={{ color: '#262626' }}>
-                {filters.agora ? 'AGORA' : filters.inbnl ? 'INB/NL' : filters.spam ? 'SPAM' : filters.account ? (accountById.get(filters.account)?.email || 'Conta') : 'Todas as caixas'}
-              </strong>
-              {' — '}{emails.length < total ? `a mostrar ${emails.length} de ` : ''}{total} email{total !== 1 ? 's' : ''}
-              {emails.length >= total && (() => {
-                const nl = emails.filter((e) => !e.isRead).length;
-                return <>, <span style={{ color: nl ? '#1677ff' : undefined, fontWeight: nl ? 600 : 400 }}>{nl} por ler</span></>;
-              })()}
-            </>
-          )}
-        </span>
+        {(() => {
+          // View indicator: name of the view + coloured balls with the totals
+          const name = openFolder ? openFolder.label
+            : filters.agora ? 'AGORA' : filters.inbnl ? 'INB/NL' : filters.spam ? 'SPAM'
+            : filters.account ? (accountById.get(filters.account)?.email || 'Conta') : 'Todas as caixas';
+          const count = openFolder ? openFolder.count : total;
+          const unread = openFolder ? (openFolder.unreadCount || 0)
+            : emails.length >= total ? emails.filter((e) => !e.isRead).length : null;
+          const ball = (n: number, bg: string, tip: string) => (
+            <Tooltip title={tip}>
+              <span style={{
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 26, height: 26,
+                padding: '0 7px', borderRadius: 13, background: bg, color: '#fff', fontWeight: 700, fontSize: 13,
+              }}>{n}</span>
+            </Tooltip>
+          );
+          return (
+            <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', fontSize: 14 }}>
+              <strong style={{ color: '#262626' }}>{name}</strong>
+              {ball(count, '#8c8c8c', `${count} email${count !== 1 ? 's' : ''} nesta vista`)}
+              {unread !== null && ball(unread, unread ? '#1677ff' : '#d9d9d9', `${unread} por ler`)}
+              {openFolder && (filters.search || filters.category) && (
+                <span style={{ color: '#8c8c8c', fontSize: 12 }}>{total} com este filtro</span>
+              )}
+            </span>
+          );
+        })()}
       </div>
 
       <Table
