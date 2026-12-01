@@ -370,6 +370,17 @@ router.post('/:id/send', async (req: Request, res: Response) => {
       res.status(502).json({ error: `Não foi enviado: ${e?.message || 'erro'}` });
       return;
     }
+    // The message went through Drafts on its way out: a sync that ran meanwhile leaves the draft
+    // listed and Sent without the new message. Sync this mailbox again once the send has settled
+    // (waiting for a running sync to finish first, as it may already be past those folders).
+    const accId = email.accountId;
+    void (async () => {
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 4000));
+        if (!(await prisma.syncJob.findFirst({ where: { status: 'running' }, select: { id: true } }))) break;
+      }
+      await startSyncJob([accId]);
+    })().catch((e) => console.error('Post-send sync failed:', e?.message));
     res.json({ sent: true });
   } catch (e: any) {
     console.error('Error sending email:', e);
