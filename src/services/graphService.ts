@@ -354,9 +354,29 @@ export async function fetchMessageBody(accessToken: string, messageId: string): 
   const client = createGraphClient(accessToken);
   const msg: any = await client.api(`/me/messages/${messageId}`).select('id,subject,body').get();
   const body = msg?.body || {};
+  const isHtml = (body.contentType || '').toLowerCase() === 'html';
+  let content: string = body.content || '';
+  // Images embedded in the message come as <img src="cid:...">, pointing at inline attachments:
+  // put the image itself in place of the reference, otherwise the browser shows an empty frame.
+  if (isHtml && /cid:/i.test(content)) {
+    try {
+      const resp: any = await client.api(`/me/messages/${messageId}/attachments`).get();
+      let budget = 20 * 1024 * 1024; // do not build a page bigger than this
+      for (const a of resp?.value || []) {
+        if (!a.contentId || !a.contentBytes || !/^image\//i.test(a.contentType || '')) continue;
+        if (a.contentBytes.length > budget) continue;
+        const cid = String(a.contentId).replace(/^<|>$/g, '');
+        const before = content;
+        content = content.split(`cid:${cid}`).join(`data:${a.contentType};base64,${a.contentBytes}`);
+        if (content !== before) budget -= a.contentBytes.length;
+      }
+    } catch (e: any) {
+      console.error('Inline images not loaded:', e?.message);
+    }
+  }
   return {
-    contentType: (body.contentType || '').toLowerCase() === 'html' ? 'html' : 'text',
-    content: body.content || '',
+    contentType: isHtml ? 'html' : 'text',
+    content,
     subject: msg?.subject || undefined,
   };
 }
