@@ -390,7 +390,7 @@ function App() {
                     <Button type="text" size="small" onClick={() => (popupOpen ? setPopupOpen(false) : setPreviewEmail(null))} style={{ marginLeft: 8 }}>✕</Button>
                   </div>
                   <div style={{ marginBottom: 8, fontSize: 12, color: '#595959', lineHeight: 1.5 }}>
-                    <div><strong>De:</strong> {previewEmail.from}</div>
+                    <div><strong>De:</strong> {previewEmail.from === 'unknown' ? '(sem remetente — nota/rascunho)' : previewEmail.from}</div>
                     {previewEmail.to && <div><strong>Para:</strong> {previewEmail.to}</div>}
                     <div><strong>Data:</strong> {new Date(previewEmail.receivedAt).toLocaleString('pt-PT')}</div>
                   </div>

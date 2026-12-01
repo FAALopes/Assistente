@@ -290,6 +290,10 @@ function EmailList({
       sorter: true,
       sortOrder: filters.sortField === 'from' ? filters.sortOrder : undefined,
       render: (_: unknown, record: Email) => {
+        // No sender at all: a note or draft the user wrote and filed, never sent
+        if (record.from === 'unknown') {
+          return <span style={{ fontSize: 12, color: '#8c8c8c', fontStyle: 'italic' }}>(sem remetente — nota/rascunho)</span>;
+        }
         // Parse "Name <email>" format
         const match = record.from?.match(/^(.+?)\s*<(.+)>$/);
         if (match) {
