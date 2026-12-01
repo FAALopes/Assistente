@@ -437,11 +437,8 @@ function App() {
                 onClick={() => {
                   const on = tab === 'mail' && filters.agora;
                   setTab('mail');
-                  handleFilterChange(
-                    on
-                      ? { agora: undefined }
-                      : { agora: true, spam: undefined, account: undefined, folder: undefined, category: undefined, search: undefined },
-                  );
+                  if (on) { fetchEmails(); return; } // clicking again keeps the view and reloads it
+                  handleFilterChange({ agora: true, spam: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
                 AGORA
@@ -455,11 +452,8 @@ function App() {
                 onClick={() => {
                   const on = tab === 'mail' && filters.spam;
                   setTab('mail');
-                  handleFilterChange(
-                    on
-                      ? { spam: undefined }
-                      : { spam: true, agora: undefined, account: undefined, folder: undefined, category: undefined, search: undefined },
-                  );
+                  if (on) { fetchEmails(); return; } // clicking again keeps the view and reloads it
+                  handleFilterChange({ spam: true, agora: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
                 SPAM
