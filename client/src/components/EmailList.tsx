@@ -38,6 +38,7 @@ interface EmailListProps {
   onFilterChange: (filters: Partial<EmailFilters>) => void;
   onDelete?: (id: string) => void;
   onSelectEmail?: (email: Email | null) => void;
+  onOpenEmail?: (email: Email) => void; // double click
   selectedEmailId?: string | null;
   onRefresh?: () => void;
   onManageCategories?: () => void;
@@ -57,6 +58,7 @@ function EmailList({
   onFilterChange,
   onDelete,
   onSelectEmail,
+  onOpenEmail,
   selectedEmailId,
   onRefresh,
   onManageCategories,
@@ -503,6 +505,11 @@ function EmailList({
             const target = e.target as HTMLElement;
             if (target.closest('.ant-checkbox-wrapper') || target.closest('.ant-btn') || target.closest('.ant-select')) return;
             onSelectEmail?.(record);
+          },
+          onDoubleClick: (e) => {
+            const target = e.target as HTMLElement;
+            if (target.closest('.ant-checkbox-wrapper') || target.closest('.ant-btn') || target.closest('.ant-select')) return;
+            onOpenEmail?.(record);
           },
           onContextMenu: (e) => {
             e.preventDefault();

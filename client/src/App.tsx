@@ -78,6 +78,7 @@ function App() {
   const isJunkFolder = !!filters.spam || (!!filters.folder
     && Object.values(foldersByAccount).flat().some((f) => f.id === filters.folder && f.wellKnownName === 'junkemail'));
   const [previewEmail, setPreviewEmail] = useState<Email | null>(null);
+  const [popupOpen, setPopupOpen] = useState(false); // open email shown in a maximised window (double click)
   const [syncAuto, setSyncAuto] = useState(false);
   const [composeMode, setComposeMode] = useState<ComposeMode | null>(null);
   const [collapsed, setCollapsed] = useState(false);
@@ -361,6 +362,47 @@ function App() {
     handleActionComplete();
   };
 
+  // The open email (toolbar, headers, attachments, body): used by the side panel and by the
+  // maximised window that a double click opens
+  const emailView = previewEmail ? (
+                <>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 2, marginBottom: 8, paddingBottom: 6, borderBottom: '1px solid #f0f0f0' }}>
+                    <Tooltip title="Responder">
+                      <Button type="text" size="small" icon={<ReplyIcon />} onClick={() => setComposeMode('reply')} />
+                    </Tooltip>
+                    <Tooltip title="Responder a todos">
+                      <Button type="text" size="small" icon={<ReplyAllIcon />} onClick={() => setComposeMode('replyAll')} />
+                    </Tooltip>
+                    <Tooltip title="Reencaminhar">
+                      <Button type="text" size="small" icon={<ForwardIcon />} onClick={() => setComposeMode('forward')} />
+                    </Tooltip>
+                    <Tooltip title="Apagar (vai para o Lixo)">
+                      <Button
+                        type="text" size="small" danger icon={<DeleteOutlined />}
+                        onClick={() => handleDeleteEmail(previewEmail.id)}
+                      />
+                    </Tooltip>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
+                    <Title level={5} style={{ margin: 0, flex: 1, fontSize: 15, lineHeight: 1.3 }}>
+                      {previewEmail.subject || '(sem assunto)'}
+                    </Title>
+                    <Button type="text" size="small" onClick={() => (popupOpen ? setPopupOpen(false) : setPreviewEmail(null))} style={{ marginLeft: 8 }}>✕</Button>
+                  </div>
+                  <div style={{ marginBottom: 8, fontSize: 12, color: '#595959', lineHeight: 1.5 }}>
+                    <div><strong>De:</strong> {previewEmail.from}</div>
+                    {previewEmail.to && <div><strong>Para:</strong> {previewEmail.to}</div>}
+                    <div><strong>Data:</strong> {new Date(previewEmail.receivedAt).toLocaleString('pt-PT')}</div>
+                  </div>
+                  {previewEmail.hasAttachments && (
+                    <SaveAttachmentsSection key={previewEmail.id} email={previewEmail} />
+                  )}
+                  <div style={{ borderTop: '1px solid #f0f0f0', paddingTop: 10 }}>
+                    <EmailBody emailId={previewEmail.id} fallbackPreview={previewEmail.bodyPreview} />
+                  </div>
+                </>
+  ) : null;
+
   return (
     <Layout style={{ minHeight: '100vh' }}>
       <Sider
@@ -423,28 +465,6 @@ function App() {
           }}
         >
           <Space size={0}>
-            <Button
-              type={tab === 'mail' && !filters.inboxes && !filters.spam && !filters.agora ? 'primary' : 'text'}
-              onClick={() => { setTab('mail'); if (filters.inboxes || filters.spam || filters.agora) handleFilterChange({ inboxes: undefined, spam: undefined, agora: undefined }); }}
-              style={{ fontWeight: 600 }}
-            >
-              Emails
-            </Button>
-            <Tooltip title="Tudo o que está na caixa de entrada de todas as caixas">
-              <Button
-                type={tab === 'mail' && filters.inboxes ? 'primary' : 'text'}
-                icon={<ClockCircleOutlined />}
-                style={{ fontWeight: 600 }}
-                onClick={() => {
-                  const on = tab === 'mail' && filters.inboxes;
-                  setTab('mail');
-                  if (on) { fetchEmails(); return; } // clicking again keeps the view and reloads it
-                  handleFilterChange({ inboxes: true, spam: undefined, agora: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
-                }}
-              >
-                INBOXES
-              </Button>
-            </Tooltip>
             <Tooltip title="Tudo o que está por ler na caixa de entrada de todas as caixas">
               <Button
                 type={tab === 'mail' && filters.agora ? 'primary' : 'text'}
@@ -460,6 +480,28 @@ function App() {
                 AGORA
               </Button>
             </Tooltip>
+            <Tooltip title="Tudo o que está na caixa de entrada de todas as caixas">
+              <Button
+                type={tab === 'mail' && filters.inboxes ? 'primary' : 'text'}
+                icon={<ClockCircleOutlined />}
+                style={{ fontWeight: 600 }}
+                onClick={() => {
+                  const on = tab === 'mail' && filters.inboxes;
+                  setTab('mail');
+                  if (on) { fetchEmails(); return; } // clicking again keeps the view and reloads it
+                  handleFilterChange({ inboxes: true, spam: undefined, agora: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
+                }}
+              >
+                INBOXES
+              </Button>
+            </Tooltip>
+            <Button
+              type={tab === 'mail' && !filters.inboxes && !filters.spam && !filters.agora ? 'primary' : 'text'}
+              onClick={() => { setTab('mail'); if (filters.inboxes || filters.spam || filters.agora) handleFilterChange({ inboxes: undefined, spam: undefined, agora: undefined }); }}
+              style={{ fontWeight: 600 }}
+            >
+              Emails
+            </Button>
             <Tooltip title="Tudo o que está no Lixo eletrónico de todas as caixas">
               <Button
                 type={tab === 'mail' && filters.spam ? 'primary' : 'text'}
@@ -586,6 +628,7 @@ function App() {
                   onFilterChange={handleFilterChange}
                   onDelete={handleDeleteEmail}
                   onSelectEmail={setPreviewEmail}
+                  onOpenEmail={(e) => { setPreviewEmail(e); setPopupOpen(true); }}
                   selectedEmailId={previewEmail?.id || null}
                   onRefresh={fetchEmails}
                   onManageCategories={() => setCategoriesOpen(true)}
@@ -609,44 +652,7 @@ function App() {
               position: 'sticky',
               top: 80,
             }}>
-              {previewEmail ? (
-                <>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 2, marginBottom: 8, paddingBottom: 6, borderBottom: '1px solid #f0f0f0' }}>
-                    <Tooltip title="Responder">
-                      <Button type="text" size="small" icon={<ReplyIcon />} onClick={() => setComposeMode('reply')} />
-                    </Tooltip>
-                    <Tooltip title="Responder a todos">
-                      <Button type="text" size="small" icon={<ReplyAllIcon />} onClick={() => setComposeMode('replyAll')} />
-                    </Tooltip>
-                    <Tooltip title="Reencaminhar">
-                      <Button type="text" size="small" icon={<ForwardIcon />} onClick={() => setComposeMode('forward')} />
-                    </Tooltip>
-                    <Tooltip title="Apagar (vai para o Lixo)">
-                      <Button
-                        type="text" size="small" danger icon={<DeleteOutlined />}
-                        onClick={() => handleDeleteEmail(previewEmail.id)}
-                      />
-                    </Tooltip>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                    <Title level={5} style={{ margin: 0, flex: 1, fontSize: 15, lineHeight: 1.3 }}>
-                      {previewEmail.subject || '(sem assunto)'}
-                    </Title>
-                    <Button type="text" size="small" onClick={() => setPreviewEmail(null)} style={{ marginLeft: 8 }}>✕</Button>
-                  </div>
-                  <div style={{ marginBottom: 8, fontSize: 12, color: '#595959', lineHeight: 1.5 }}>
-                    <div><strong>De:</strong> {previewEmail.from}</div>
-                    {previewEmail.to && <div><strong>Para:</strong> {previewEmail.to}</div>}
-                    <div><strong>Data:</strong> {new Date(previewEmail.receivedAt).toLocaleString('pt-PT')}</div>
-                  </div>
-                  {previewEmail.hasAttachments && (
-                    <SaveAttachmentsSection key={previewEmail.id} email={previewEmail} />
-                  )}
-                  <div style={{ borderTop: '1px solid #f0f0f0', paddingTop: 10 }}>
-                    <EmailBody emailId={previewEmail.id} fallbackPreview={previewEmail.bodyPreview} />
-                  </div>
-                </>
-              ) : (
+              {emailView || (
                 <div style={{ textAlign: 'center', color: '#bfbfbf', paddingTop: 80, fontSize: 13 }}>
                   Selecciona um email para pre-visualizar
                 </div>
@@ -657,6 +663,18 @@ function App() {
           )}
         </Content>
       </Layout>
+
+      <Modal
+        open={popupOpen && !!previewEmail}
+        onCancel={() => setPopupOpen(false)}
+        footer={null}
+        closable={false}
+        width="100vw"
+        style={{ top: 0, maxWidth: '100vw', margin: 0, paddingBottom: 0 }}
+        styles={{ body: { height: 'calc(100vh - 40px)', overflow: 'auto' } }}
+      >
+        {popupOpen && emailView}
+      </Modal>
 
       <RulesPanel open={rulesOpen} onClose={() => setRulesOpen(false)} />
       <EmailActionsPanel
