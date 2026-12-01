@@ -85,6 +85,20 @@ export async function moveEmailToFolder(accountId: string, externalId: string, f
   throw new Error('Provider not supported');
 }
 
+/** Mark a message as read on the server. */
+export async function markRead(accountId: string, externalId: string): Promise<void> {
+  const acc = await prisma.emailAccount.findUnique({ where: { id: accountId } });
+  if (!acc) throw new Error('Account not found');
+  if (acc.provider === 'MICROSOFT') {
+    const { Client } = await import('@microsoft/microsoft-graph-client');
+    const token = await graph.getValidToken(accountId);
+    await Client.init({ authProvider: (done) => done(null, token) }).api(`/me/messages/${externalId}`).patch({ isRead: true });
+    return;
+  }
+  if (acc.provider === 'IMAP') return imap.markSeen(accountId, externalId);
+  throw new Error('Provider not supported');
+}
+
 /** Raw MIME source of a message, whatever the provider. */
 export async function getRawMime(accountId: string, externalId: string): Promise<Buffer> {
   const acc = await prisma.emailAccount.findUnique({ where: { id: accountId } });

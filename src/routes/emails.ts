@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { RuleAction } from '@prisma/client';
 import { isValidCategory } from '../services/categories';
 import { prisma } from '../index';
-import { deleteEmail as mailDeleteEmail, moveEmailToInbox as mailMoveToInbox, moveEmailToFolder as mailMoveToFolder, getRawMime, importMime, getComposeDefaults, sendComposed } from '../services/mailService';
+import { deleteEmail as mailDeleteEmail, moveEmailToInbox as mailMoveToInbox, moveEmailToFolder as mailMoveToFolder, getRawMime, importMime, getComposeDefaults, sendComposed, markRead } from '../services/mailService';
 import { getValidToken, fetchMessageBody } from '../services/graphService';
 import { fetchImapMessageBody, parseExternalId } from '../services/imapService';
 import { resolveFolderId, resolveFolderIdForAccounts } from '../services/folderResolver';
@@ -327,6 +327,22 @@ router.get('/:id/body', async (req: Request, res: Response) => {
   } catch (e: any) {
     console.error('Error fetching email body:', e);
     res.status(500).json({ error: e?.message || 'Failed to fetch body' });
+  }
+});
+
+// POST /api/emails/:id/read - mark as read, on the server and here
+router.post('/:id/read', async (req: Request, res: Response) => {
+  try {
+    const email = await prisma.email.findUnique({ where: { id: req.params.id as string } });
+    if (!email) { res.status(404).json({ error: 'Email not found' }); return; }
+    if (!email.isRead) {
+      await markRead(email.accountId, email.externalId);
+      await prisma.email.update({ where: { id: email.id }, data: { isRead: true } });
+    }
+    res.json({ ok: true });
+  } catch (e: any) {
+    console.error('Error marking as read:', e?.message);
+    res.status(502).json({ error: `Não ficou marcado como lido: ${e?.message || 'erro'}` });
   }
 });
 

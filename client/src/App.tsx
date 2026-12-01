@@ -32,7 +32,7 @@ import EmailActionsPanel from './components/EmailActionsPanel';
 import ConfigPanel from './components/ConfigPanel';
 import CategoriesPanel from './components/CategoriesPanel';
 import { reloadCategories } from './categories';
-import { getAccounts, getEmails, getFoldersByAccount, syncEmails, getSyncStatus, getLatestSyncJob, cancelSyncJob, getSuggestions, deleteEmail, previewRuleApplication, applyRules, getRecentApplications, logout } from './api';
+import { getAccounts, getEmails, getFoldersByAccount, syncEmails, getSyncStatus, getLatestSyncJob, cancelSyncJob, getSuggestions, deleteEmail, markEmailRead, previewRuleApplication, applyRules, getRecentApplications, logout } from './api';
 import type {
   EmailAccount,
   Email,
@@ -156,12 +156,15 @@ function App() {
   // triage...) show its neighbour: the next one that is still there, else the previous one.
   // Only within the same view: changing folder/filter keeps whatever is open.
   const prevListRef = useRef<{ emails: Email[]; view: string }>({ emails: [], view: '' });
+  const keepOpenIdRef = useRef<string | null>(null);
   useEffect(() => {
     const view = JSON.stringify({ ...filters, page: undefined, limit: undefined });
     const prev = prevListRef.current;
     prevListRef.current = { emails, view };
     if (!previewEmail || prev.view !== view) return;
     if (emails.some((e) => e.id === previewEmail.id)) return;
+    // Opened with a double click and so marked as read: it leaves the unread views, but stays open
+    if (keepOpenIdRef.current === previewEmail.id) return;
     const i = prev.emails.findIndex((e) => e.id === previewEmail.id);
     if (i === -1) return;
     const still = new Set(emails.map((e) => e.id));
@@ -280,6 +283,21 @@ function App() {
     setSelectedIds([]);
     fetchEmails();
     fetchSuggestions();
+  };
+
+  // Double click: open in the maximised window and mark as read (server + list)
+  const handleOpenEmail = (e: Email) => {
+    setPreviewEmail(e);
+    setPopupOpen(true);
+    if (e.isRead) return;
+    keepOpenIdRef.current = e.id;
+    markEmailRead(e.id)
+      .then(() => {
+        setEmails((cur) => cur.map((x) => (x.id === e.id ? { ...x, isRead: true } : x)));
+        setPreviewEmail((cur) => (cur && cur.id === e.id ? { ...cur, isRead: true } : cur));
+        fetchFolders();
+      })
+      .catch((err) => message.error(err?.response?.data?.error || 'Não ficou marcado como lido'));
   };
 
   const handleDeleteEmail = async (id: string) => {
@@ -629,7 +647,7 @@ function App() {
                   onFilterChange={handleFilterChange}
                   onDelete={handleDeleteEmail}
                   onSelectEmail={setPreviewEmail}
-                  onOpenEmail={(e) => { setPreviewEmail(e); setPopupOpen(true); }}
+                  onOpenEmail={handleOpenEmail}
                   selectedEmailId={previewEmail?.id || null}
                   onRefresh={fetchEmails}
                   onManageCategories={() => setCategoriesOpen(true)}

@@ -550,3 +550,7 @@ export async function saveSenderLogin(pattern: string, url: string): Promise<Sen
 export async function deleteSenderLogin(id: string): Promise<void> {
   await api.delete(`/api/sender-logins/${id}`);
 }
+
+export async function markEmailRead(id: string): Promise<void> {
+  await api.post(`/api/emails/${id}/read`);
+}
