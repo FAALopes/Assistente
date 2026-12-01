@@ -165,6 +165,7 @@ router.get('/folders', async (req: Request, res: Response) => {
       parentId: f.parentId,
       count: countMap[`${f.accountId}:${f.id}`] || 0,
       unreadCount: unreadMap[`${f.accountId}:${f.id}`] || 0,
+      lastMovedToAt: f.lastMovedToAt,
     });
 
     if (account && typeof account === 'string') {
@@ -497,6 +498,11 @@ router.post('/:id/move', async (req: Request, res: Response) => {
       res.status(400).json({ error: 'Pasta de destino não encontrada' });
       return;
     }
+    // Remember the destination for the "recent folders" list of the picker
+    const touchTarget = () => prisma.mailFolder.update({
+      where: { accountId_id: { accountId: targetAccountId, id: folderId } },
+      data: { lastMovedToAt: new Date() },
+    }).catch(() => {});
     if (targetAccountId === email.accountId && email.folder === folderId) {
       res.json({ moved: false, folder: target.displayName });
       return;
@@ -522,6 +528,7 @@ router.post('/:id/move', async (req: Request, res: Response) => {
         warning = `Copiado, mas o original não foi para o Lixo: ${e?.message || 'erro'}`;
       }
       if (warning) {
+        await touchTarget();
         res.json({ moved: true, folder: `${target.account.email} / ${target.displayName}`, warning });
         return;
       }
@@ -533,6 +540,7 @@ router.post('/:id/move', async (req: Request, res: Response) => {
       } else {
         await prisma.email.delete({ where: { id } }); // next sync of the destination brings it back
       }
+      await touchTarget();
       res.json({ moved: true, folder: `${target.account.email} / ${target.displayName}` });
       return;
     }
@@ -555,6 +563,8 @@ router.post('/:id/move', async (req: Request, res: Response) => {
     } else {
       await prisma.email.update({ where: { id }, data: { folder: folderId, ...cleared } });
     }
+
+    await touchTarget();
 
     res.json({ moved: true, folder: target.displayName });
   } catch (error) {

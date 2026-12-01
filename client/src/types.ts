@@ -72,6 +72,7 @@ export interface EmailFolder {
   depth?: number;
   wellKnownName?: string | null;
   parentId?: string | null;
+  lastMovedToAt?: string | null; // last time an email was sent to this folder
 }
 
 export type FoldersByAccount = Record<string, EmailFolder[]>;

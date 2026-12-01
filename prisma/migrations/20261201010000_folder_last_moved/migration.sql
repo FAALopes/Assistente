@@ -1,0 +1,1 @@
+ALTER TABLE "mail_folders" ADD COLUMN IF NOT EXISTS "lastMovedToAt" TIMESTAMP(3);

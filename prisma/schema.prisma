@@ -82,6 +82,7 @@ model MailFolder {
   lastUid        Int?     // IMAP: last UID fetched in this folder
   uidValidity    BigInt?  // IMAP: UIDVALIDITY; change forces full re-fetch
   lastSyncAt     DateTime?
+  lastMovedToAt  DateTime? // last time the user sent an email to this folder ("Enviar para pasta")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

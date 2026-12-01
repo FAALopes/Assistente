@@ -142,6 +142,12 @@ function EmailList({
       });
   })();
 
+  // The 30 folders most recently used as destination, newest first (kept in the database)
+  const recentFolders = !moveEmail ? [] : accounts
+    .flatMap((acc) => (foldersByAccount?.[acc.id] || []).filter((f) => f.lastMovedToAt).map((f) => ({ acc, f })))
+    .sort((x, y) => (y.f.lastMovedToAt! > x.f.lastMovedToAt! ? 1 : -1))
+    .slice(0, 30);
+
   const handleMove = async (value: string) => {
     if (!moveEmail) return;
     const [accountId, folderId] = value.split(SEP);
@@ -728,10 +734,11 @@ function EmailList({
         cancelButtonProps={{ disabled: moving }}
         onOk={() => moveTarget && handleMove(moveTarget)}
         destroyOnClose
-        width={520}
+        width={860}
       >
         {moveEmail && (
-          <>
+          <div style={{ display: 'flex', gap: 16, alignItems: 'stretch' }}>
+          <div style={{ flex: 1, minWidth: 0, minHeight: 470 }}>
             <div style={{ fontSize: 12, color: '#595959', marginBottom: 10, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {moveEmail.subject || '(sem assunto)'}
             </div>
@@ -754,7 +761,40 @@ function EmailList({
             <div style={{ fontSize: 11, color: '#8c8c8c', marginTop: 8 }}>
               Para outra caixa de email, o email é copiado (com anexos) e o original vai para o Lixo.
             </div>
-          </>
+          </div>
+          <div style={{ width: 300, flexShrink: 0, borderLeft: '1px solid #f0f0f0', paddingLeft: 14 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: '#595959', marginBottom: 6 }}>Últimas pastas usadas</div>
+            {recentFolders.length === 0 ? (
+              <div style={{ fontSize: 12, color: '#8c8c8c' }}>Ainda nenhuma. As pastas para onde enviares emails passam a aparecer aqui.</div>
+            ) : (
+              <div style={{ maxHeight: 440, overflowY: 'auto' }}>
+                {recentFolders.map(({ acc, f }) => {
+                  const value = `${acc.id}${SEP}${f.id}`;
+                  const same = acc.id === moveEmail.accountId && f.id === moveEmail.folder;
+                  const on = moveTarget === value;
+                  return (
+                    <div
+                      key={value}
+                      title={`${acc.email} / ${f.path || f.label}`}
+                      onClick={() => { if (!same && !moving) setMoveTarget(value); }}
+                      onDoubleClick={() => { if (!same && !moving) handleMove(value); }}
+                      style={{
+                        padding: '4px 8px', borderRadius: 4, lineHeight: 1.3, marginBottom: 2,
+                        cursor: same ? 'not-allowed' : 'pointer', opacity: same ? 0.45 : 1,
+                        background: on ? '#e6f4ff' : 'transparent', border: `1px solid ${on ? '#91caff' : 'transparent'}`,
+                      }}
+                    >
+                      <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.label}</div>
+                      <div style={{ fontSize: 11, color: '#8c8c8c', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {(acc.displayName || acc.email)}{f.path && f.path !== f.label ? ` · ${f.path}` : ''}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          </div>
         )}
       </Modal>
 
