@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Drawer, Form, Input, Button, Space, Typography, Alert, message, Divider, Tag } from 'antd';
 import { KeyOutlined, CheckCircleOutlined, ExperimentOutlined, WindowsOutlined, MailOutlined, GoogleOutlined } from '@ant-design/icons';
 import AddImapModal from './AddImapModal';
+import { SenderLoginsSection } from '../senderLogins';
 import { getAppConfig, updateAppConfig, testAzureConfig, type AppConfig } from '../api';
 
 const { Text, Paragraph, Link } = Typography;
@@ -124,6 +125,10 @@ function ConfigPanel({ open, onClose, onAccountUpdated }: Props) {
         presetTls={true}
         passwordHelp="Usa a App Password de 16 chars (nao a password normal da conta Google)"
       />
+      <Divider />
+
+      <Typography.Title level={5}>Sites de login por remetente</Typography.Title>
+      <SenderLoginsSection />
       <Divider />
 
       <Typography.Title level={5}>Credenciais Azure (Microsoft)</Typography.Title>

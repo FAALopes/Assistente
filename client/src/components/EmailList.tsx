@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Table, Tag, Input, Select, Space, Button, Modal, TreeSelect, Tooltip, message } from 'antd';
 import {
+  LoginOutlined, LinkOutlined,
   SearchOutlined,
   DeleteOutlined,
   ThunderboltOutlined,
@@ -11,6 +12,7 @@ import {
 } from '@ant-design/icons';
 import { matchEmailAction, updateCategory, applyArchiveRulesToEmail, moveEmailToFolder } from '../api';
 import DefineActionModal from './DefineActionModal';
+import { useSenderLogins, findSenderLogin, openLogin, SenderLoginModal } from '../senderLogins';
 import type { EmailAction } from '../types';
 import type { ColumnsType } from 'antd/es/table';
 import { EmailCategory } from '../types';
@@ -93,6 +95,8 @@ function EmailList({
   const [defineModalEmail, setDefineModalEmail] = useState<Email | null>(null);
   const [editingAction, setEditingAction] = useState<EmailAction | null>(null);
   const [moveEmail, setMoveEmail] = useState<Email | null>(null);
+  const senderLogins = useSenderLogins();
+  const [loginFrom, setLoginFrom] = useState<string | null>(null); // sender being associated to a login site
   const [moving, setMoving] = useState(false);
   // Whole folder in one scrollable (virtualised) list, sized to the window
   const [tableHeight, setTableHeight] = useState(() => Math.max(300, window.innerHeight - 260));
@@ -615,6 +619,34 @@ function EmailList({
             <PlusOutlined /> {matchedAction ? 'Definir outra ação...' : 'Definir ação...'}
           </div>
           <div style={{ height: 1, background: '#f0f0f0', margin: '4px 0' }} />
+          {(() => {
+            const login = findSenderLogin(ctxMenu.email.from, senderLogins);
+            let host = '';
+            try { host = login ? new URL(login.url).hostname : ''; } catch { /* keep empty */ }
+            return (
+              <>
+                {login && (
+                  <div
+            style={{ padding: '8px 12px', cursor: 'pointer', borderRadius: 4, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f5f5'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+                    onClick={() => { openLogin(login); setCtxMenu(null); }}
+                  >
+                    <LoginOutlined style={{ color: '#1677ff' }} /> <span><b>Login</b> — {host}</span>
+                  </div>
+                )}
+                <div
+            style={{ padding: '8px 12px', cursor: 'pointer', borderRadius: 4, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f5f5'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+                  onClick={() => { setLoginFrom(ctxMenu.email.from); setCtxMenu(null); }}
+                >
+                  <LinkOutlined style={{ color: '#8c8c8c' }} /> {login ? 'Alterar site de login...' : 'Associar site de login...'}
+                </div>
+                <div style={{ height: 1, background: '#f0f0f0', margin: '4px 0' }} />
+              </>
+            );
+          })()}
           <div
             style={{
               padding: '8px 12px',
@@ -672,6 +704,8 @@ function EmailList({
           </div>
         </div>
       )}
+
+      <SenderLoginModal from={loginFrom} onClose={() => setLoginFrom(null)} />
 
       <Modal
         title="Enviar para pasta"

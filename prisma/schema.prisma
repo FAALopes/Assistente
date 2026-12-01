@@ -285,3 +285,14 @@ model RuleApplication {
   @@index([appliedAt])
   @@map("rule_applications")
 }
+
+// Login site tied to a sender: pattern is a full address or "@domain" (lower case)
+model SenderLogin {
+  id        String   @id @default(uuid())
+  pattern   String   @unique
+  url       String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@map("sender_logins")
+}

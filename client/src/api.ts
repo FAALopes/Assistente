@@ -533,3 +533,20 @@ export async function sendComposed(
   const { data } = await api.post(`/api/emails/${id}/send`, body);
   return data;
 }
+
+// ---- Login site per sender ----
+export interface SenderLogin { id: string; pattern: string; url: string }
+
+export async function getSenderLogins(): Promise<SenderLogin[]> {
+  const { data } = await api.get('/api/sender-logins');
+  return data;
+}
+
+export async function saveSenderLogin(pattern: string, url: string): Promise<SenderLogin> {
+  const { data } = await api.put('/api/sender-logins', { pattern, url });
+  return data;
+}
+
+export async function deleteSenderLogin(id: string): Promise<void> {
+  await api.delete(`/api/sender-logins/${id}`);
+}
