@@ -117,10 +117,15 @@ export default function SaveAttachmentsSection({ email }: { email: Email }) {
           const { Icon, color } = fileIcon(a.name, a.contentType);
           const size = formatSize(a.size);
           return (
-            <div
+            <a
               key={a.id}
-              title={a.name}
+              title={`Abrir ${a.name}`}
+              href={`/api/archive/attachments/${email.id}/${encodeURIComponent(a.id)}`}
+              target="_blank"
+              rel="noreferrer"
               style={{
+                color: 'inherit',
+                cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 8,
@@ -137,12 +142,14 @@ export default function SaveAttachmentsSection({ email }: { email: Email }) {
                 <div style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</div>
                 {size && <div style={{ fontSize: 11, color: '#8c8c8c' }}>{size}</div>}
               </div>
-            </div>
+            </a>
           );
         })}
-        <Button icon={<CloudUploadOutlined />} onClick={openPicker} size="small" style={{ alignSelf: 'center' }}>
-          Guardar no OneDrive
-        </Button>
+        {atts.every((a) => a.canSave !== false) && (
+          <Button icon={<CloudUploadOutlined />} onClick={openPicker} size="small" style={{ alignSelf: 'center' }}>
+            Guardar no OneDrive
+          </Button>
+        )}
       </div>
 
       <Modal

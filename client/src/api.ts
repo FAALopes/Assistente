@@ -372,6 +372,7 @@ export interface MailAttachment {
   name: string;
   contentType: string;
   size: number;
+  canSave?: boolean; // false for IMAP mailboxes (saving to OneDrive reads the attachment through Microsoft)
 }
 
 export async function getArchiveRoot(): Promise<{ accountId: string; rootId: string }> {

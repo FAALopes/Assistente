@@ -14,6 +14,7 @@ import {
   ensureFolderPath,
 } from '../services/oneDriveService';
 import { listAttachments, getAttachmentBytes } from '../services/graphAttachments';
+import { getRawMime } from '../services/mailService';
 import { upsertArchiveItem, applyArchiveRulesToEmail, attachmentExt, withExt } from '../services/archiveService';
 
 const router = Router();
@@ -378,11 +379,55 @@ router.get('/attachments/:emailId', async (req: Request, res: Response) => {
     const email = await prisma.email.findUnique({ where: { id: (req.params.emailId as string) } });
     if (!email) { res.status(404).json({ error: 'Email not found' }); return; }
     const account = await prisma.emailAccount.findUnique({ where: { id: email.accountId } });
-    if (!account || account.provider !== 'MICROSOFT') { res.json([]); return; }
+    if (!account) { res.json([]); return; }
+    if (account.provider === 'IMAP') {
+      const list = await imapAttachments(email.accountId, email.externalId);
+      res.json(list.map((a, i) => ({ id: String(i), name: a.filename || `anexo-${i + 1}`, contentType: a.contentType, size: a.size, canSave: false })));
+      return;
+    }
+    if (account.provider !== 'MICROSOFT') { res.json([]); return; }
     const atts = await listAttachments(email.accountId, email.externalId);
-    res.json(atts.filter((a) => !a.isInline));
+    res.json(atts.filter((a) => !a.isInline).map((a) => ({ ...a, canSave: true })));
   } catch (e: any) {
     res.status(500).json({ error: e.message });
+  }
+});
+
+/** Real (non-inline) attachments of an IMAP message, parsed from its MIME source. */
+async function imapAttachments(accountId: string, externalId: string): Promise<any[]> {
+  const { simpleParser } = await import('mailparser');
+  const p: any = await simpleParser(await getRawMime(accountId, externalId));
+  return (p.attachments || []).filter((a: any) => !a.related);
+}
+
+// Types the browser may show in a tab; everything else is downloaded (an HTML or SVG attachment
+// opened on our own origin could run scripts with the user's session).
+const INLINE_TYPES = /^(application\/pdf|image\/(png|jpeg|gif|webp|bmp)|text\/plain)$/i;
+
+// GET /api/archive/attachments/:emailId/:attId — open one attachment (?download=1 forces saving)
+router.get('/attachments/:emailId/:attId', async (req: Request, res: Response) => {
+  try {
+    const email = await prisma.email.findUnique({ where: { id: (req.params.emailId as string) } });
+    if (!email) { res.status(404).send('Email não encontrado'); return; }
+    const account = await prisma.emailAccount.findUnique({ where: { id: email.accountId } });
+    if (!account) { res.status(404).send('Conta não encontrada'); return; }
+    let name: string, contentType: string, buffer: Buffer;
+    if (account.provider === 'IMAP') {
+      const a = (await imapAttachments(email.accountId, email.externalId))[Number(req.params.attId)];
+      if (!a) { res.status(404).send('Anexo não encontrado'); return; }
+      name = a.filename || 'anexo'; contentType = a.contentType || 'application/octet-stream'; buffer = a.content;
+    } else {
+      ({ name, contentType, buffer } = await getAttachmentBytes(email.accountId, email.externalId, req.params.attId as string));
+    }
+    // Some servers send PDFs as octet-stream: trust the extension for those
+    if (/\.pdf$/i.test(name) && !INLINE_TYPES.test(contentType)) contentType = 'application/pdf';
+    const inline = INLINE_TYPES.test(contentType) && !q(req.query.download);
+    res.setHeader('Content-Type', inline ? contentType : 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`);
+    res.send(buffer);
+  } catch (e: any) {
+    res.status(500).send(e.message);
   }
 });
 
