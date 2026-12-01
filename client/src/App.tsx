@@ -597,7 +597,6 @@ function App() {
                 />
               </Spin>
             </div>
-            {previewEmail && (
             <div style={{
               flex: 1,
               minWidth: 320,
@@ -647,9 +646,12 @@ function App() {
                     <EmailBody emailId={previewEmail.id} fallbackPreview={previewEmail.bodyPreview} />
                   </div>
                 </>
-              ) : null}
+              ) : (
+                <div style={{ textAlign: 'center', color: '#bfbfbf', paddingTop: 80, fontSize: 13 }}>
+                  Selecciona um email para pre-visualizar
+                </div>
+              )}
             </div>
-            )}
           </div>
           </>
           )}
