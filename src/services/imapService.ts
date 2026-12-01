@@ -606,7 +606,7 @@ export async function markSeen(accountId: string, externalId: string): Promise<v
   try {
     const lock = await client.getMailboxLock(parsed.folder);
     try {
-      await client.messageFlagsAdd(String(parsed.uid), ['\Seen'], { uid: true });
+      await client.messageFlagsAdd(String(parsed.uid), ['\\Seen'], { uid: true });
     } finally {
       lock.release();
     }
