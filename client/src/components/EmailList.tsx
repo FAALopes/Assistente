@@ -252,14 +252,14 @@ function EmailList({
 
   const accountById = new Map(accounts.map((a) => [a.id, a]));
   // The folder being shown (if any), for the "name — N emails, M por ler" header
-  const openFolder = filters.folder && !filters.agora && !filters.spam
+  const openFolder = filters.folder && !filters.agora && !filters.spam && !filters.inbnl
     ? (filters.account
         ? (foldersByAccount?.[filters.account] || []).find((f) => f.id === filters.folder)
         : Object.values(foldersByAccount || {}).flat().find((f) => f.id === filters.folder)) || null
     : null;
   const columns: ColumnsType<Email> = [
     // AGORA mixes every mailbox, so each row says which one it belongs to
-    ...(filters.agora || filters.spam ? [{
+    ...(filters.agora || filters.spam || filters.inbnl ? [{
       title: 'Caixa',
       key: 'account',
       width: 96,

@@ -7,6 +7,7 @@ import {
   DeleteOutlined,
   StopOutlined,
   ClockCircleOutlined,
+  InboxOutlined,
   SyncOutlined,
   SettingOutlined,
   ThunderboltOutlined,
@@ -396,10 +397,10 @@ function App() {
             selectedAccountId={filters.account}
             selectedFolder={filters.folder}
             onSelectAccount={(accountId) =>
-              handleFilterChange({ account: accountId, agora: undefined, spam: undefined })
+              handleFilterChange({ account: accountId, agora: undefined, spam: undefined, inbnl: undefined })
             }
             onSelectFolder={(folder) =>
-              handleFilterChange({ folder, agora: undefined, spam: undefined })
+              handleFilterChange({ folder, agora: undefined, spam: undefined, inbnl: undefined })
             }
             onAccountUpdated={fetchAccounts}
             onSyncAccount={handleSync}
@@ -423,8 +424,8 @@ function App() {
         >
           <Space size={0}>
             <Button
-              type={tab === 'mail' && !filters.agora && !filters.spam ? 'primary' : 'text'}
-              onClick={() => { setTab('mail'); if (filters.agora || filters.spam) handleFilterChange({ agora: undefined, spam: undefined }); }}
+              type={tab === 'mail' && !filters.agora && !filters.spam && !filters.inbnl ? 'primary' : 'text'}
+              onClick={() => { setTab('mail'); if (filters.agora || filters.spam || filters.inbnl) handleFilterChange({ agora: undefined, spam: undefined, inbnl: undefined }); }}
               style={{ fontWeight: 600 }}
             >
               Emails
@@ -438,10 +439,25 @@ function App() {
                   const on = tab === 'mail' && filters.agora;
                   setTab('mail');
                   if (on) { fetchEmails(); return; } // clicking again keeps the view and reloads it
-                  handleFilterChange({ agora: true, spam: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
+                  handleFilterChange({ agora: true, spam: undefined, inbnl: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
                 AGORA
+              </Button>
+            </Tooltip>
+            <Tooltip title="Inbox não lidos: tudo o que está por ler na caixa de entrada de todas as caixas">
+              <Button
+                type={tab === 'mail' && filters.inbnl ? 'primary' : 'text'}
+                icon={<InboxOutlined />}
+                style={{ fontWeight: 600 }}
+                onClick={() => {
+                  const on = tab === 'mail' && filters.inbnl;
+                  setTab('mail');
+                  if (on) { fetchEmails(); return; }
+                  handleFilterChange({ inbnl: true, agora: undefined, spam: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
+                }}
+              >
+                INB/NL
               </Button>
             </Tooltip>
             <Tooltip title="Tudo o que está no Lixo eletrónico de todas as caixas">
@@ -453,7 +469,7 @@ function App() {
                   const on = tab === 'mail' && filters.spam;
                   setTab('mail');
                   if (on) { fetchEmails(); return; } // clicking again keeps the view and reloads it
-                  handleFilterChange({ spam: true, agora: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
+                  handleFilterChange({ spam: true, agora: undefined, inbnl: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
                 SPAM
