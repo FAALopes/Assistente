@@ -397,10 +397,10 @@ function App() {
             selectedAccountId={filters.account}
             selectedFolder={filters.folder}
             onSelectAccount={(accountId) =>
-              handleFilterChange({ account: accountId, agora: undefined, spam: undefined, inbnl: undefined })
+              handleFilterChange({ account: accountId, inboxes: undefined, spam: undefined, agora: undefined })
             }
             onSelectFolder={(folder) =>
-              handleFilterChange({ folder, agora: undefined, spam: undefined, inbnl: undefined })
+              handleFilterChange({ folder, inboxes: undefined, spam: undefined, agora: undefined })
             }
             onAccountUpdated={fetchAccounts}
             onSyncAccount={handleSync}
@@ -424,40 +424,40 @@ function App() {
         >
           <Space size={0}>
             <Button
-              type={tab === 'mail' && !filters.agora && !filters.spam && !filters.inbnl ? 'primary' : 'text'}
-              onClick={() => { setTab('mail'); if (filters.agora || filters.spam || filters.inbnl) handleFilterChange({ agora: undefined, spam: undefined, inbnl: undefined }); }}
+              type={tab === 'mail' && !filters.inboxes && !filters.spam && !filters.agora ? 'primary' : 'text'}
+              onClick={() => { setTab('mail'); if (filters.inboxes || filters.spam || filters.agora) handleFilterChange({ inboxes: undefined, spam: undefined, agora: undefined }); }}
               style={{ fontWeight: 600 }}
             >
               Emails
             </Button>
-            <Tooltip title="Emails por ler das últimas 24 horas, de todas as caixas">
+            <Tooltip title="Tudo o que está na caixa de entrada de todas as caixas">
+              <Button
+                type={tab === 'mail' && filters.inboxes ? 'primary' : 'text'}
+                icon={<ClockCircleOutlined />}
+                style={{ fontWeight: 600 }}
+                onClick={() => {
+                  const on = tab === 'mail' && filters.inboxes;
+                  setTab('mail');
+                  if (on) { fetchEmails(); return; } // clicking again keeps the view and reloads it
+                  handleFilterChange({ inboxes: true, spam: undefined, agora: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
+                }}
+              >
+                INBOXES
+              </Button>
+            </Tooltip>
+            <Tooltip title="Tudo o que está por ler na caixa de entrada de todas as caixas">
               <Button
                 type={tab === 'mail' && filters.agora ? 'primary' : 'text'}
-                icon={<ClockCircleOutlined />}
+                icon={<InboxOutlined />}
                 style={{ fontWeight: 600 }}
                 onClick={() => {
                   const on = tab === 'mail' && filters.agora;
                   setTab('mail');
-                  if (on) { fetchEmails(); return; } // clicking again keeps the view and reloads it
-                  handleFilterChange({ agora: true, spam: undefined, inbnl: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
+                  if (on) { fetchEmails(); return; }
+                  handleFilterChange({ agora: true, inboxes: undefined, spam: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
                 AGORA
-              </Button>
-            </Tooltip>
-            <Tooltip title="Inbox não lidos: tudo o que está por ler na caixa de entrada de todas as caixas">
-              <Button
-                type={tab === 'mail' && filters.inbnl ? 'primary' : 'text'}
-                icon={<InboxOutlined />}
-                style={{ fontWeight: 600 }}
-                onClick={() => {
-                  const on = tab === 'mail' && filters.inbnl;
-                  setTab('mail');
-                  if (on) { fetchEmails(); return; }
-                  handleFilterChange({ inbnl: true, agora: undefined, spam: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
-                }}
-              >
-                INB/NL
               </Button>
             </Tooltip>
             <Tooltip title="Tudo o que está no Lixo eletrónico de todas as caixas">
@@ -469,7 +469,7 @@ function App() {
                   const on = tab === 'mail' && filters.spam;
                   setTab('mail');
                   if (on) { fetchEmails(); return; } // clicking again keeps the view and reloads it
-                  handleFilterChange({ spam: true, agora: undefined, inbnl: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
+                  handleFilterChange({ spam: true, inboxes: undefined, agora: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
                 SPAM

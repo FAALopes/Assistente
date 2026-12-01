@@ -45,20 +45,16 @@ router.get('/', async (req: Request, res: Response) => {
       where.category = category;
     }
 
-    // "AGORA": unread mail of the last 24 h in every mailbox (junk, trash, drafts and sent left out)
-    if (req.query.agora === '1' || req.query.agora === 'true') {
-      where.isRead = false;
-      where.receivedAt = { gte: new Date(Date.now() - 24 * 3600 * 1000) };
+    // "INBOXES": everything sitting in the inbox of every mailbox
+    if (req.query.inboxes === '1' || req.query.inboxes === 'true') {
       const ids = (await prisma.emailAccount.findMany({ select: { id: true } })).map((a) => a.id);
-      const maps = await Promise.all(
-        (['junkemail', 'deleteditems', 'drafts', 'sentitems'] as const).map((k) => resolveFolderIdForAccounts(ids, k)),
-      );
-      const skip = maps.flatMap((m) => [...m.entries()].map(([accountId, folder]) => ({ accountId, folder })));
-      if (skip.length > 0) where.NOT = skip;
+      const inbox = await resolveFolderIdForAccounts(ids, 'inbox');
+      const pairs = [...inbox.entries()].map(([accountId, folder]) => ({ accountId, folder }));
+      where.AND = [{ OR: pairs.length > 0 ? pairs : [{ id: '__none__' }] }];
     }
 
-    // "INB/NL": unread mail sitting in the inbox of every mailbox
-    if (req.query.inbnl === '1' || req.query.inbnl === 'true') {
+    // "AGORA": unread mail sitting in the inbox of every mailbox
+    if (req.query.agora === '1' || req.query.agora === 'true') {
       where.isRead = false;
       const ids = (await prisma.emailAccount.findMany({ select: { id: true } })).map((a) => a.id);
       const inbox = await resolveFolderIdForAccounts(ids, 'inbox');
@@ -88,7 +84,7 @@ router.get('/', async (req: Request, res: Response) => {
     const direction = sortOrder === 'ascend' ? 'asc' : 'desc';
     // AGORA and SPAM group the mail by mailbox, in the same order as the accounts in the sidebar
     // (unless the user sorted by a column)
-    const isAgora = ['agora', 'spam', 'inbnl'].some((k) => req.query[k] === '1' || req.query[k] === 'true');
+    const isAgora = ['inboxes', 'spam', 'agora'].some((k) => req.query[k] === '1' || req.query[k] === 'true');
     const orderBy: any = isAgora && !sortField
       ? [{ account: { sortOrder: 'asc' } }, { account: { createdAt: 'desc' } }, { receivedAt: 'desc' }]
       : { [field]: direction };

@@ -125,8 +125,8 @@ export interface EmailFilters {
   folder?: string;
   category?: EmailCategory;
   search?: string;
-  agora?: boolean; // unread, last 24 h, all mailboxes
-  inbnl?: boolean; // unread mail in the inbox of every mailbox
+  inboxes?: boolean; // all mail in the inbox of every mailbox
+  agora?: boolean; // unread mail in the inbox of every mailbox
   spam?: boolean; // junk folder of every mailbox
   page?: number;
   limit?: number;

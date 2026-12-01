@@ -252,14 +252,14 @@ function EmailList({
 
   const accountById = new Map(accounts.map((a) => [a.id, a]));
   // The folder being shown (if any), for the "name — N emails, M por ler" header
-  const openFolder = filters.folder && !filters.agora && !filters.spam && !filters.inbnl
+  const openFolder = filters.folder && !filters.inboxes && !filters.spam && !filters.agora
     ? (filters.account
         ? (foldersByAccount?.[filters.account] || []).find((f) => f.id === filters.folder)
         : Object.values(foldersByAccount || {}).flat().find((f) => f.id === filters.folder)) || null
     : null;
   const columns: ColumnsType<Email> = [
     // AGORA mixes every mailbox, so each row says which one it belongs to
-    ...(filters.agora || filters.spam || filters.inbnl ? [{
+    ...(filters.inboxes || filters.spam || filters.agora ? [{
       title: 'Caixa',
       key: 'account',
       width: 96,
@@ -452,7 +452,7 @@ function EmailList({
         {(() => {
           // View indicator: name of the view + coloured balls with the totals
           const name = openFolder ? openFolder.label
-            : filters.agora ? 'AGORA' : filters.inbnl ? 'INB/NL' : filters.spam ? 'SPAM'
+            : filters.inboxes ? 'INBOXES' : filters.agora ? 'AGORA' : filters.spam ? 'SPAM'
             : filters.account ? (accountById.get(filters.account)?.email || 'Conta') : 'Todas as caixas';
           const count = openFolder ? openFolder.count : total;
           const unread = openFolder ? (openFolder.unreadCount || 0)
