@@ -308,7 +308,7 @@ function EmailList({
         if (match) {
           return (
             <div style={{ lineHeight: 1.3 }}>
-              <div style={{ fontWeight: record.isRead ? 400 : 600, fontSize: 13 }}>
+              <div style={{ fontWeight: record.isRead ? 400 : 700, color: record.isRead ? '#737373' : '#000', fontSize: 13 }}>
                 {match[1]}
               </div>
               <div style={{ fontSize: 11, color: '#8c8c8c' }}>
@@ -318,7 +318,7 @@ function EmailList({
           );
         }
         return (
-          <span style={{ fontWeight: record.isRead ? 400 : 600 }}>
+          <span style={{ fontWeight: record.isRead ? 400 : 700, color: record.isRead ? '#737373' : '#000' }}>
             {record.from}
           </span>
         );
@@ -333,7 +333,7 @@ function EmailList({
         const suggestion = suggestionMap.get(record.id);
         return (
           <Space>
-            <span style={{ fontWeight: record.isRead ? 400 : 600 }}>
+            <span style={{ fontWeight: record.isRead ? 400 : 700, color: record.isRead ? '#737373' : '#0958d9' }}>
               {subject || '(sem assunto)'}
             </span>
             {suggestion && (
