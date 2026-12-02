@@ -119,6 +119,17 @@ function App() {
     }
   }, [filters]);
 
+  // Categorising shows at once: the row changes (or leaves the view) before the server answers
+  const handleCategoryLocal = useCallback((id: string, cat: EmailCategory) => {
+    const uncategorised = cat === 'UNCATEGORIZED';
+    const leaves = (filters.agora && !uncategorised) || (filters.tratar && uncategorised)
+      || (!!filters.category && filters.category !== cat);
+    setEmails((list) => leaves
+      ? list.filter((e) => e.id !== id)
+      : list.map((e) => (e.id === id ? { ...e, category: cat } : e)));
+    if (leaves) setTotal((t) => Math.max(0, t - 1));
+  }, [filters.agora, filters.tratar, filters.category]);
+
   const fetchSuggestions = useCallback(async () => {
     try {
       const data = await getSuggestions();
@@ -664,6 +675,7 @@ function App() {
                   onOpenEmail={handleOpenEmail}
                   selectedEmailId={previewEmail?.id || null}
                   onRefresh={fetchEmails}
+                  onCategoryLocal={handleCategoryLocal}
                   onManageCategories={() => setCategoriesOpen(true)}
                   foldersByAccount={foldersByAccount}
                   onMoved={() => {

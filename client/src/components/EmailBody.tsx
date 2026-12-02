@@ -2,6 +2,23 @@ import { useEffect, useRef, useState } from 'react';
 import { Spin } from 'antd';
 import { getEmailBody } from '../api';
 
+// Plain-text emails: web and email addresses become clickable links (opened in a new tab)
+function linkify(text: string) {
+  const re = /(https?:\/\/[^\s<>"]+|www\.[^\s<>"]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g;
+  return text.split(re).map((part, i) => {
+    if (i % 2 === 0) return part;
+    // Punctuation that closes the sentence is not part of the address
+    const tail = (part.match(/[.,;:!?)\]'>]+$/) || [''])[0];
+    const url = tail ? part.slice(0, -tail.length) : part;
+    const href = url.includes('://') ? url : url.includes('@') ? `mailto:${url}` : `https://${url}`;
+    return (
+      <span key={i}>
+        <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: '#1677ff' }}>{url}</a>{tail}
+      </span>
+    );
+  });
+}
+
 export default function EmailBody({ emailId, fallbackPreview }: { emailId: string; fallbackPreview?: string | null }) {
   const [loading, setLoading] = useState(true);
   const [body, setBody] = useState<{ contentType: 'html' | 'text'; content: string } | null>(null);
@@ -67,5 +84,5 @@ export default function EmailBody({ emailId, fallbackPreview }: { emailId: strin
       />
     );
   }
-  return <div style={{ fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{body.content}</div>;
+  return <div style={{ fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{linkify(body.content)}</div>;
 }

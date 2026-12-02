@@ -41,6 +41,7 @@ interface EmailListProps {
   onOpenEmail?: (email: Email) => void; // double click
   selectedEmailId?: string | null;
   onRefresh?: () => void;
+  onCategoryLocal?: (id: string, cat: EmailCategory) => void;
   onManageCategories?: () => void;
   foldersByAccount?: FoldersByAccount;
   onMoved?: () => void;
@@ -61,6 +62,7 @@ function EmailList({
   onOpenEmail,
   selectedEmailId,
   onRefresh,
+  onCategoryLocal,
   onManageCategories,
   foldersByAccount,
   onMoved,
@@ -71,12 +73,13 @@ function EmailList({
   );
 
   const handleCategoryChange = async (id: string, cat: EmailCategory) => {
+    onCategoryLocal?.(id, cat); // the list changes at once; the reload below confirms it
     try {
       await updateCategory(id, cat);
-      onRefresh?.();
     } catch {
       message.error('Erro ao mudar categoria');
     }
+    onRefresh?.();
   };
 
   const [ctxMenu, setCtxMenu] = useState<{ email: Email; x: number; y: number } | null>(null);
