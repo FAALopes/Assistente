@@ -1,6 +1,9 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { prisma } from '../index';
-import { getRawMime } from './mailService';
+import { getRawMime, sendComposed } from './mailService';
+import { convertToDocx, legacyDocText, LEGACY_WORD } from './officeConvert';
+import { startSyncJob } from './syncJob';
+import { randomUUID } from 'crypto';
 import { getValidToken, fetchMessageBody } from './graphService';
 import { fetchImapMessageBody, parseExternalId } from './imapService';
 import { listAttachments, getAttachmentBytes } from './graphAttachments';
@@ -19,7 +22,11 @@ const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY || '' });
 
-interface Att { name: string; contentType: string; buffer: Buffer }
+interface Att { name: string; contentType: string; buffer: Buffer; convertedFrom?: string; legacyText?: string }
+export interface OutboxItem {
+  id: string; mode: 'reply' | 'replyAll' | 'forward'; to: string[]; cc: string[]; subject: string; body: string;
+  files: { id: string; name: string }[]; status: 'pending' | 'sent' | 'error'; error?: string; sentAt?: string;
+}
 export interface Step { at: string; kind: 'info' | 'tool' | 'error'; text: string; detail?: string }
 
 function htmlToText(html: string): string {
@@ -60,8 +67,28 @@ async function loadAttachments(email: { accountId: string; externalId: string },
   return out;
 }
 
-const kind = (a: Att): 'pdf' | 'image' | 'docx' | 'text' | 'other' => {
+/** Old Word formats become .docx (readable and fillable); if that fails, at least their text is read. */
+async function modernise(atts: Att[], notes: string[]): Promise<Att[]> {
+  const out: Att[] = [];
+  for (const a of atts) {
+    if (!LEGACY_WORD.test(a.name)) { out.push(a); continue; }
+    try {
+      const buffer = await convertToDocx(a.buffer, a.name);
+      out.push({ name: a.name.replace(/\.[a-z0-9]+$/i, '.docx'), contentType: DOCX, buffer, convertedFrom: a.name });
+    } catch (e: any) {
+      console.error('[claude] conversion failed:', a.name, e?.message);
+      let legacyText: string | undefined;
+      try { legacyText = await legacyDocText(a.buffer); } catch { /* not a readable .doc */ }
+      notes.push(`Não consegui converter "${a.name}" para .docx (${e?.message || 'erro'})${legacyText ? '; li só o texto' : ''}.`);
+      out.push({ ...a, legacyText });
+    }
+  }
+  return out;
+}
+
+const kind = (a: Att): 'pdf' | 'image' | 'docx' | 'legacy' | 'text' | 'other' => {
   const n = a.name.toLowerCase();
+  if (a.legacyText !== undefined) return 'legacy';
   if (a.contentType === 'application/pdf' || n.endsWith('.pdf')) return 'pdf';
   if (/^image\/(png|jpeg|gif|webp)$/i.test(a.contentType)) return 'image';
   if (a.contentType === DOCX || n.endsWith('.docx')) return 'docx';
@@ -102,7 +129,9 @@ async function emailBlocks(email: any, atts: Att[], body: string, notes: string[
         blocks.push({ type: 'text', text: `${label} (imagem):` });
         blocks.push({ type: 'image', source: { type: 'base64', media_type: a.contentType.toLowerCase(), data: a.buffer.toString('base64') } });
       } else if (k === 'docx') {
-        blocks.push({ type: 'text', text: `${label} (Word) — texto do documento:\n<anexo>\n${await docxToText(a.buffer)}\n</anexo>` });
+        blocks.push({ type: 'text', text: `${label} (Word .docx${a.convertedFrom ? `, convertido por mim a partir de "${a.convertedFrom}"` : ''}; pode ser preenchido) — texto do documento:\n<anexo>\n${await docxToText(a.buffer)}\n</anexo>` });
+      } else if (k === 'legacy') {
+        blocks.push({ type: 'text', text: `${label} (Word antigo; a conversão para .docx falhou, por isso só tenho o texto e NÃO o posso preencher) — texto:\n<anexo>\n${a.legacyText}\n</anexo>` });
       } else {
         blocks.push({ type: 'text', text: `${label} — conteúdo:\n<anexo>\n${a.buffer.toString('utf8')}\n</anexo>` });
       }
@@ -125,9 +154,12 @@ O que podes fazer:
 - Ler o email e os anexos (PDF, imagens, Word e texto chegam-te já abertos).
 - Consultar, só para leitura, as bases de dados das outras aplicações dele, com as ferramentas bd_tabelas e bd_consulta. Fontes disponíveis:
 ${src}
-- Preencher um modelo Word (.docx) que venha em anexo, com a ferramenta preencher_docx; o ficheiro preenchido fica disponível para ele descarregar.
+- Preencher um documento Word que venha em anexo, com a ferramenta preencher_docx; o ficheiro fica disponível para ele descarregar. Os Word antigos (.doc) chegam-te já convertidos para .docx: trata-os como qualquer .docx, e para devolver só a conversão chama preencher_docx sem substituições.
+- Enviar email com a ferramenta enviar_email (resposta ou reencaminhamento deste email, com ficheiros que tenhas criado). Para as caixas de correio dele próprio o email sai logo; para qualquer outro destinatário fica preparado na janela e só sai quando ele carregar em Enviar. Diz sempre qual dos dois aconteceu, e nunca digas que um email foi enviado sem a ferramenta o ter confirmado.
 
-O que não podes fazer: enviar, mover ou apagar emails, nem alterar dados em nenhuma aplicação. Se o pedido exigir isso, faz o que for possível (por exemplo, redigir o texto da resposta) e diz claramente o que fica por fazer à mão.
+O que não podes fazer: mover ou apagar emails, nem alterar dados em nenhuma aplicação. Se o pedido exigir isso, faz o que for possível e diz claramente o que fica por fazer à mão.
+
+Como trabalhar: faz o que ele pede com as ferramentas que tens, sem lhe devolver trabalho que podes fazer tu. Se algo não for possível, diz porquê numa frase e propõe a alternativa mais próxima. Confere contas e datas antes de as afirmares (conta os dias um a um se for preciso).
 
 Dados das bases:
 - Não conheces o esquema de antemão: começa por bd_tabelas e depois consulta. Os nomes das tabelas e colunas podem estar em português ou inglês.
@@ -181,6 +213,22 @@ const TOOLS: any[] = [
       required: ['anexo', 'nome_ficheiro', 'substituicoes'], additionalProperties: false,
     },
   },
+  {
+    name: 'enviar_email',
+    description: 'Envia um email a partir da caixa que recebeu este email, como resposta ou reencaminhamento dele (o histórico segue por baixo do teu texto). Se todos os destinatários forem caixas do próprio utilizador, sai de imediato; caso contrário fica preparado e só sai quando o utilizador carregar em Enviar. O resultado diz qual dos dois aconteceu.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        modo: { type: 'string', enum: ['responder', 'responder_todos', 'reencaminhar'], description: '"reencaminhar" leva também os anexos originais do email; "responder" não.' },
+        para: { type: 'array', items: { type: 'string' }, description: 'Endereços de email. Para "o meu email" usa a caixa que recebeu este email (campo Caixa).' },
+        cc: { type: 'array', items: { type: 'string' } },
+        assunto: { type: 'string' },
+        corpo: { type: 'string', description: 'Texto simples do email (sem HTML nem Markdown).' },
+        anexar: { type: 'array', items: { type: 'string' }, description: 'Nomes de ficheiros criados nesta conversa (por preencher_docx) a juntar em anexo.' },
+      },
+      required: ['modo', 'para', 'assunto', 'corpo'], additionalProperties: false,
+    },
+  },
 ];
 
 async function addStep(id: string, steps: Step[], kindOf: Step['kind'], text: string, detail?: string) {
@@ -202,16 +250,108 @@ async function runTool(id: string, steps: Step[], atts: Att[], name: string, inp
     if (!a) throw new Error(`Não existe o anexo n.º ${input.anexo}.`);
     if (kind(a) !== 'docx') throw new Error(`O anexo "${a.name}" não é um .docx; só documentos Word (.docx) podem ser preenchidos.`);
     const reps: Replacement[] = Array.isArray(input.substituicoes) ? input.substituicoes : [];
-    if (reps.length === 0) throw new Error('Sem substituições.');
-    const { buffer, counts } = await fillDocx(a.buffer, reps);
+    const { buffer, counts } = reps.length ? await fillDocx(a.buffer, reps) : { buffer: a.buffer, counts: [] as number[] };
     let fileName = String(input.nome_ficheiro || a.name).replace(/[\\/:*?"<>|]/g, '_');
     if (!/\.docx$/i.test(fileName)) fileName += '.docx';
     await prisma.claudeFile.create({ data: { requestId: id, name: fileName, contentType: DOCX, data: new Uint8Array(buffer) } });
     const applied = counts.filter((c) => c > 0).length;
-    await addStep(id, steps, 'tool', `Ficheiro criado: ${fileName} (${applied} de ${reps.length} substituições aplicadas)`);
-    return `Ficheiro "${fileName}" criado. Ocorrências substituídas por item: ${reps.map((r, i) => `[${i + 1}] "${r.procurar.slice(0, 40)}" → ${counts[i]}`).join('; ')}`;
+    await addStep(id, steps, 'tool', reps.length ? `Ficheiro criado: ${fileName} (${applied} de ${reps.length} substituições aplicadas)` : `Ficheiro criado: ${fileName}`);
+    return `Ficheiro "${fileName}" criado.${reps.length ? ` Ocorrências substituídas por item: ${reps.map((r, i) => `[${i + 1}] "${r.procurar.slice(0, 40)}" → ${counts[i]}`).join('; ')}` : ''}`;
+  }
+  if (name === 'enviar_email') {
+    const clean = (v: unknown) => (Array.isArray(v) ? v : []).map((x) => String(x).trim()).filter(Boolean);
+    const to = clean(input.para);
+    const cc = clean(input.cc);
+    if (to.length === 0) throw new Error('Falta o destinatário.');
+    const bad = [...to, ...cc].find((x) => !ADDR.test(x));
+    if (bad) throw new Error(`Endereço inválido: ${bad}`);
+    const mode = input.modo === 'reencaminhar' ? 'forward' : input.modo === 'responder_todos' ? 'replyAll' : 'reply';
+    const req = await prisma.claudeRequest.findUniqueOrThrow({ where: { id }, select: { emailId: true, outbox: true } });
+    // Files by name, among everything created in this conversation (the newest wins)
+    const all = await prisma.claudeFile.findMany({
+      where: { request: { emailId: req.emailId } }, orderBy: { createdAt: 'desc' }, select: { id: true, name: true },
+    });
+    const files: { id: string; name: string }[] = [];
+    for (const n of clean(input.anexar)) {
+      const f = all.find((x) => x.name.toLowerCase() === n.toLowerCase());
+      if (!f) throw new Error(`Não existe nenhum ficheiro criado com o nome "${n}". Ficheiros disponíveis: ${[...new Set(all.map((x) => x.name))].join(', ') || 'nenhum'}.`);
+      files.push(f);
+    }
+    const own = new Set((await prisma.emailAccount.findMany({ select: { email: true } })).map((x) => x.email.toLowerCase()));
+    const item: OutboxItem = { id: randomUUID(), mode, to, cc, subject: String(input.assunto || ''), body: String(input.corpo || ''), files, status: 'pending' };
+    const mine = [...to, ...cc].every((x) => own.has(x.toLowerCase()));
+    let result: string;
+    if (mine) {
+      await deliver(req.emailId, item);
+      item.status = 'sent'; item.sentAt = new Date().toISOString();
+      await addStep(id, steps, 'tool', `Email enviado para ${to.join(', ')}${files.length ? ` com ${files.map((f) => f.name).join(', ')}` : ''}`);
+      result = `Enviado para ${[...to, ...cc].join(', ')}.`;
+    } else {
+      await addStep(id, steps, 'tool', `Email preparado para ${to.join(', ')}: à espera que carregues em Enviar`);
+      result = 'NÃO enviado ainda: há destinatários que não são caixas do utilizador. O email ficou preparado na janela e só sai quando ele carregar em Enviar. Diz-lhe isso.';
+    }
+    await prisma.claudeRequest.update({ where: { id }, data: { outbox: [...((req.outbox as any[]) || []), item] as any } });
+    return result;
   }
   throw new Error(`Ferramenta desconhecida: ${name}`);
+}
+
+const ADDR = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
+const escHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Sends one prepared email from the mailbox that holds the original, then re-syncs that mailbox. */
+async function deliver(emailId: string, item: OutboxItem): Promise<void> {
+  const email = await prisma.email.findUnique({ where: { id: emailId } });
+  if (!email) throw new Error('O email original já não existe na aplicação.');
+  const attachments = [];
+  for (const f of item.files) {
+    const row = await prisma.claudeFile.findUnique({ where: { id: f.id } });
+    if (!row) throw new Error(`O ficheiro "${f.name}" já não existe.`);
+    attachments.push({ name: row.name, contentType: row.contentType, buffer: Buffer.from(row.data) });
+  }
+  const html = escHtml(item.body).replace(/\r?\n/g, '<br>');
+  await sendComposed(email.accountId, email.externalId, item.mode, { to: item.to, cc: item.cc, subject: item.subject, html, attachments });
+  const accId = email.accountId;
+  void (async () => {
+    for (let i = 0; i < 30; i++) {
+      await new Promise((r) => setTimeout(r, 4000));
+      if (!(await prisma.syncJob.findFirst({ where: { status: 'running' }, select: { id: true } }))) break;
+    }
+    await startSyncJob([accId]);
+  })().catch((e) => console.error('[claude] post-send sync failed:', e?.message));
+}
+
+/** The user clicked "Enviar" on an email Claude prepared for someone else. */
+export async function sendOutboxItem(requestId: string, itemId: string): Promise<OutboxItem> {
+  const req = await prisma.claudeRequest.findUnique({ where: { id: requestId }, select: { emailId: true, outbox: true } });
+  const list = ((req?.outbox as any[]) || []) as OutboxItem[];
+  const item = list.find((x) => x.id === itemId);
+  if (!req || !item) throw new Error('Email preparado não encontrado.');
+  if (item.status === 'sent') throw new Error('Este email já foi enviado.');
+  try {
+    await deliver(req.emailId, item);
+    item.status = 'sent'; item.sentAt = new Date().toISOString(); delete item.error;
+  } catch (e: any) {
+    item.status = 'error'; item.error = e?.message || 'erro';
+  }
+  await prisma.claudeRequest.update({ where: { id: requestId }, data: { outbox: list as any } });
+  if (item.status === 'error') throw new Error(`Não foi enviado: ${item.error}`);
+  return item;
+}
+
+// The email as Claude sees it, kept for a while so follow-up questions do not fetch and convert it again
+const emailCache = new Map<string, { at: number; atts: Att[]; first: any[] }>();
+const CACHE_MS = 2 * 60 * 60 * 1000;
+
+const lisbon = (d: Date) => d.toLocaleString('pt-PT', { timeZone: 'Europe/Lisbon', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+/** Earlier turns go back without their thinking blocks (those are only valid inside the run that made them). */
+function replay(transcript: any[]): any[] {
+  return transcript.map((m) => {
+    if (m.role !== 'assistant' || !Array.isArray(m.content)) return m;
+    const content = m.content.filter((b: any) => b.type !== 'thinking' && b.type !== 'redacted_thinking');
+    return { role: 'assistant', content: content.length ? content : [{ type: 'text', text: '(continua)' }] };
+  });
 }
 
 /** Creates the request and runs it in the background; the client polls for steps and the answer. */
@@ -234,32 +374,40 @@ async function run(id: string): Promise<void> {
     if (!email) throw new Error('O email já não existe na aplicação.');
     const provider = email.account.provider as string;
 
-    await addStep(id, steps, 'info', 'A ler o email');
-    const body = await loadBody(email, provider);
-    let atts: Att[] = [];
-    if (email.hasAttachments) {
-      atts = await loadAttachments(email, provider);
-      await addStep(id, steps, 'info', `Anexos lidos: ${atts.length ? atts.map((a) => a.name).join(', ') : 'nenhum'}`);
+    for (const [k, v] of emailCache) if (Date.now() - v.at > CACHE_MS) emailCache.delete(k);
+    let cached = emailCache.get(req.emailId);
+    if (!cached) {
+      await addStep(id, steps, 'info', 'A ler o email');
+      const body = await loadBody(email, provider);
+      const notes: string[] = [];
+      let atts: Att[] = [];
+      if (email.hasAttachments) {
+        atts = await modernise(await loadAttachments(email, provider), notes);
+        await addStep(id, steps, 'info', `Anexos lidos: ${atts.length ? atts.map((a) => (a.convertedFrom ? `${a.convertedFrom} (convertido para .docx)` : a.name)).join(', ') : 'nenhum'}`);
+      }
+      const first = await emailBlocks(email, atts, body, notes);
+      for (const n of notes) await addStep(id, steps, 'error', n);
+      cached = { at: Date.now(), atts, first };
+      emailCache.set(req.emailId, cached);
     }
-    const notes: string[] = [];
-    const first = await emailBlocks(email, atts, body, notes);
-    for (const n of notes) await addStep(id, steps, 'error', n);
+    const { atts, first } = cached;
 
-    // Earlier requests about this same email are the conversation so far
+    // Earlier requests about this same email are the conversation so far, tool calls included,
+    // so a follow-up question does not repeat the work
     const earlier = await prisma.claudeRequest.findMany({
       where: { emailId: req.emailId, status: 'done', createdAt: { lt: req.createdAt } },
-      orderBy: { createdAt: 'asc' }, select: { prompt: true, answer: true },
+      orderBy: { createdAt: 'asc' }, select: { prompt: true, answer: true, transcript: true, createdAt: true },
     });
+    const ask = (prompt: string, at: Date) => ({ type: 'text', text: `Pedido (feito em ${lisbon(at)}, hora de Lisboa): ${prompt}` });
     const messages: any[] = [];
-    const turns = [...earlier.map((e) => ({ prompt: e.prompt, answer: e.answer || '' })), { prompt: req.prompt, answer: null as string | null }];
-    turns.forEach((t, i) => {
-      const content: any[] = i === 0 ? [...first] : [];
-      content.push({ type: 'text', text: `Pedido: ${t.prompt}` });
-      messages.push({ role: 'user', content });
-      if (t.answer !== null) messages.push({ role: 'assistant', content: t.answer || '(sem resposta)' });
+    earlier.forEach((e, i) => {
+      messages.push({ role: 'user', content: [...(i === 0 ? first : []), ask(e.prompt, e.createdAt)] });
+      if (Array.isArray(e.transcript) && e.transcript.length) messages.push(...replay(e.transcript as any[]));
+      else messages.push({ role: 'assistant', content: e.answer || '(sem resposta)' });
     });
+    messages.push({ role: 'user', content: [...(earlier.length === 0 ? first : []), ask(req.prompt, req.createdAt)] });
+    const mark = messages.length; // what this request adds starts here
 
-    await addStep(id, steps, 'info', 'A pensar');
     let answer = '';
     for (let turn = 0; ; turn++) {
       if (turn >= MAX_TURNS) throw new Error(`Parei ao fim de ${MAX_TURNS} passos sem chegar a uma resposta.`);
@@ -269,6 +417,7 @@ async function run(id: string): Promise<void> {
         system: systemPrompt(),
         tools: TOOLS,
         messages,
+        output_config: { effort: 'high' },
         cache_control: { type: 'ephemeral' }, // the email and attachments are re-sent on every step
       } as any);
       inTok += (response.usage?.input_tokens || 0) + (response.usage?.cache_read_input_tokens || 0) + (response.usage?.cache_creation_input_tokens || 0);
@@ -278,7 +427,7 @@ async function run(id: string): Promise<void> {
       if (response.stop_reason === 'refusal') throw new Error('O Claude recusou este pedido.');
       if (response.stop_reason === 'max_tokens') throw new Error('A resposta foi cortada por ser demasiado longa. Pede uma parte de cada vez.');
       if (response.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: response.content }); continue; }
-      if (response.stop_reason !== 'tool_use') { answer = text; break; }
+      if (response.stop_reason !== 'tool_use') { answer = text; messages.push({ role: 'assistant', content: response.content }); break; }
 
       messages.push({ role: 'assistant', content: response.content });
       if (text) await addStep(id, steps, 'info', text);
@@ -297,7 +446,10 @@ async function run(id: string): Promise<void> {
 
     await prisma.claudeRequest.update({
       where: { id },
-      data: { status: 'done', answer: answer || '(sem texto na resposta)', steps: steps as any, inputTokens: inTok, outputTokens: outTok, finishedAt: new Date() },
+      data: {
+        status: 'done', answer: answer || '(sem texto na resposta)', steps: steps as any,
+        transcript: JSON.parse(JSON.stringify(messages.slice(mark))), inputTokens: inTok, outputTokens: outTok, finishedAt: new Date(),
+      },
     });
   } catch (e: any) {
     const msg = e instanceof Anthropic.APIError ? `Erro da API do Claude (${e.status ?? 'rede'}): ${e.message}` : (e?.message || 'Erro');

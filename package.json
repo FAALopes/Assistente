@@ -32,7 +32,8 @@
     "mammoth": "^1.13.0",
     "multer": "^2.5.0",
     "nodemailer": "^10.6.1",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "word-extractor": "^1.0.4"
   },
   "devDependencies": {
     "@types/connect-pg-simple": "^7.0.3",

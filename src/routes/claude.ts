@@ -1,13 +1,13 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../index';
-import { startClaudeRequest } from '../services/claudeAgent';
+import { startClaudeRequest, sendOutboxItem } from '../services/claudeAgent';
 import { listSources } from '../services/externalDb';
 
 const router = Router();
 
 const out = (r: any) => ({
   id: r.id, emailId: r.emailId, prompt: r.prompt, status: r.status, answer: r.answer, error: r.error,
-  steps: r.steps, model: r.model, inputTokens: r.inputTokens, outputTokens: r.outputTokens,
+  steps: r.steps, outbox: r.outbox || [], model: r.model, inputTokens: r.inputTokens, outputTokens: r.outputTokens,
   createdAt: r.createdAt, finishedAt: r.finishedAt,
   files: (r.files || []).map((f: any) => ({ id: f.id, name: f.name })),
 });
@@ -51,6 +51,15 @@ router.get('/request/:id', async (req: Request, res: Response) => {
     res.json(out(row));
   } catch (e: any) {
     res.status(500).json({ error: e?.message || 'Erro' });
+  }
+});
+
+// POST /api/claude/request/:id/outbox/:itemId/send - the user confirms an email Claude prepared
+router.post('/request/:id/outbox/:itemId/send', async (req: Request, res: Response) => {
+  try {
+    res.json(await sendOutboxItem(req.params.id as string, req.params.itemId as string));
+  } catch (e: any) {
+    res.status(502).json({ error: e?.message || 'Erro' });
   }
 });
 

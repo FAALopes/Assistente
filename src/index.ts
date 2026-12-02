@@ -122,6 +122,9 @@ app.listen(PORT, () => {
   console.log(`Assistente backend running on port ${PORT}`);
   startAutoCleanup();
   cleanupOrphanClaudeRequests().catch(e => console.error('[claude] cleanup failed:', e));
+  // Old Word files are converted with LibreOffice: say at startup whether it is there
+  import('child_process').then(({ execFile }) => execFile('soffice', ['--version'], { timeout: 30000 }, (err, out) =>
+    console.log(err ? `[office] LibreOffice NOT available: ${err.message}` : `[office] ${String(out).trim()}`)));
   cleanupOrphanJobs()
     .catch(e => console.error('[SyncJob] cleanup orphans failed:', e))
     .finally(() => startAutoSync());

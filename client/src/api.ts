@@ -530,6 +530,9 @@ export async function getClaudeRequests(emailId: string): Promise<ClaudeRequest[
 export async function sendClaudeRequest(emailId: string, prompt: string): Promise<{ id: string }> {
   return (await api.post(`/api/claude/email/${emailId}`, { prompt })).data;
 }
+export async function sendClaudeOutbox(requestId: string, itemId: string): Promise<void> {
+  await api.post(`/api/claude/request/${requestId}/outbox/${itemId}/send`);
+}
 export async function getClaudeRequest(id: string): Promise<ClaudeRequest> {
   return (await api.get(`/api/claude/request/${id}`)).data;
 }

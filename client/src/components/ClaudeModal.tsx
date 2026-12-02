@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Input, Button, Spin, message } from 'antd';
 import { DownloadOutlined, CopyOutlined } from '@ant-design/icons';
 import type { Email, ClaudeRequest } from '../types';
-import { getClaudeRequests, sendClaudeRequest, getClaudeRequest, getClaudeSources } from '../api';
+import { getClaudeRequests, sendClaudeRequest, getClaudeRequest, getClaudeSources, sendClaudeOutbox } from '../api';
 
 // "Enviar para Claude": write what you want done with this email; the steps and the answer show
 // here and stay in the history (database), so they are the same on any PC.
@@ -59,6 +59,20 @@ export default function ClaudeModal({ email, onClose }: { email: Email | null; o
     }
   }, [emailId, prompt, sending]);
 
+  const [sendingItem, setSendingItem] = useState<string | null>(null);
+  const confirmSend = async (requestId: string, itemId: string) => {
+    setSendingItem(itemId);
+    try {
+      await sendClaudeOutbox(requestId, itemId);
+      message.success('Email enviado');
+    } catch (e: any) {
+      message.error(e?.response?.data?.error || 'Não foi enviado');
+    } finally {
+      getClaudeRequest(requestId).then((r) => setItems((list) => list.map((i) => (i.id === r.id ? r : i)))).catch(() => {});
+      setSendingItem(null);
+    }
+  };
+
   const copy = (t: string) => navigator.clipboard.writeText(t).then(() => message.success('Copiado'), () => message.error('Não foi possível copiar'));
   const when = (d: string) => new Date(d).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
@@ -77,7 +91,7 @@ export default function ClaudeModal({ email, onClose }: { email: Email | null; o
             <div style={{ fontWeight: 600, color: '#000', fontSize: 13 }}>{email.subject || '(sem assunto)'}</div>
             <div>{email.from === 'unknown' ? '(sem remetente)' : email.from}</div>
             <div style={{ color: '#8c8c8c', marginTop: 2 }}>
-              O Claude lê este email e os anexos{sources && sources.length > 0 ? ` e pode consultar (só leitura): ${sources.join(', ')}` : ''}. Não envia, move nem apaga nada.
+              O Claude lê este email e os anexos{sources && sources.length > 0 ? ` e pode consultar (só leitura): ${sources.join(', ')}` : ''}. Envia email sozinho só para as tuas caixas; para outros destinatários pede-te confirmação. Não move nem apaga nada.
             </div>
           </div>
 
@@ -115,6 +129,21 @@ export default function ClaudeModal({ email, onClose }: { email: Email | null; o
                     ))}
                   </div>
                 )}
+                {it.outbox.map((o) => (
+                  <div key={o.id} style={{ margin: '6px 0', border: `1px solid ${o.status === 'sent' ? '#b7eb8f' : '#ffd591'}`, background: o.status === 'sent' ? '#f6ffed' : '#fffbe6', borderRadius: 6, padding: '8px 10px', fontSize: 12 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <b>{o.status === 'sent' ? `Email enviado${o.sentAt ? ` · ${when(o.sentAt)}` : ''}` : 'Email preparado — ainda não enviado'}</b>
+                      {o.status !== 'sent' && (
+                        <Button type="primary" size="small" loading={sendingItem === o.id} onClick={() => confirmSend(it.id, o.id)}>Enviar</Button>
+                      )}
+                    </div>
+                    <div><b>{o.mode === 'forward' ? 'Reencaminhar' : o.mode === 'replyAll' ? 'Responder a todos' : 'Responder'} para:</b> {o.to.join(', ')}{o.cc.length ? ` · Cc: ${o.cc.join(', ')}` : ''}</div>
+                    <div><b>Assunto:</b> {o.subject}</div>
+                    {o.files.length > 0 && <div><b>Anexos:</b> {o.files.map((f) => f.name).join(', ')}{o.mode === 'forward' ? ' (mais os anexos originais)' : ''}</div>}
+                    <div style={{ whiteSpace: 'pre-wrap', marginTop: 4, color: '#434343' }}>{o.body}</div>
+                    {o.status === 'error' && <div style={{ color: '#cf1322', marginTop: 4 }}>Falhou: {o.error}</div>}
+                  </div>
+                ))}
                 {it.status === 'done' && (
                   <div style={{ border: '1px solid #e6f4ff', background: '#fafcff', borderRadius: 6, padding: '8px 10px', fontSize: 13, lineHeight: 1.55 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>

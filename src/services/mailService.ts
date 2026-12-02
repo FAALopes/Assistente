@@ -147,7 +147,7 @@ export async function getComposeDefaults(accountId: string, externalId: string, 
 
 export async function sendComposed(
   accountId: string, externalId: string, mode: ComposeMode,
-  data: { to: string[]; cc: string[]; subject: string; html: string },
+  data: { to: string[]; cc: string[]; subject: string; html: string; attachments?: { name: string; contentType: string; buffer: Buffer }[] },
 ): Promise<void> {
   const acc = await prisma.emailAccount.findUnique({ where: { id: accountId } });
   if (!acc) throw new Error('Account not found');

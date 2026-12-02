@@ -309,6 +309,8 @@ model ClaudeRequest {
   answer       String?
   error        String?
   steps        Json         @default("[]")
+  transcript   Json?        // messages this request added to the conversation (tool calls and results included)
+  outbox       Json         @default("[]") // emails Claude prepared: sent at once to the user's own mailboxes, else on the user's click
   model        String?
   inputTokens  Int?
   outputTokens Int?

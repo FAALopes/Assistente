@@ -212,6 +212,10 @@ export interface EmailActionMatch {
 }
 
 export interface ClaudeStep { at: string; kind: 'info' | 'tool' | 'error'; text: string; detail?: string }
+export interface ClaudeOutboxItem {
+  id: string; mode: 'reply' | 'replyAll' | 'forward'; to: string[]; cc: string[]; subject: string; body: string;
+  files: { id: string; name: string }[]; status: 'pending' | 'sent' | 'error'; error?: string; sentAt?: string;
+}
 export interface ClaudeRequest {
   id: string;
   emailId: string;
@@ -220,6 +224,7 @@ export interface ClaudeRequest {
   answer: string | null;
   error: string | null;
   steps: ClaudeStep[];
+  outbox: ClaudeOutboxItem[];
   createdAt: string;
   finishedAt: string | null;
   files: { id: string; name: string }[];

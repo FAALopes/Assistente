@@ -621,7 +621,7 @@ export async function sendComposed(
   accessToken: string,
   messageId: string,
   mode: ComposeMode,
-  data: { to: string[]; cc: string[]; subject: string; html: string },
+  data: { to: string[]; cc: string[]; subject: string; html: string; attachments?: { name: string; contentType: string; buffer: Buffer }[] },
 ): Promise<void> {
   const client = createGraphClient(accessToken);
   const action = mode === 'reply' ? 'createReply' : mode === 'replyAll' ? 'createReplyAll' : 'createForward';
@@ -638,6 +638,15 @@ export async function sendComposed(
       ccRecipients: rcpt(data.cc),
       body: { contentType: 'html', content },
     });
+    // Extra files (e.g. a document Claude filled in): simple upload, fine up to ~3 MB each
+    for (const a of data.attachments || []) {
+      await client.api(`/me/messages/${draft.id}/attachments`).post({
+        '@odata.type': '#microsoft.graph.fileAttachment',
+        name: a.name,
+        contentType: a.contentType,
+        contentBytes: a.buffer.toString('base64'),
+      });
+    }
     await client.api(`/me/messages/${draft.id}/send`).post({});
   } catch (e: any) {
     await client.api(`/me/messages/${draft.id}`).delete().catch(() => {});

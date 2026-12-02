@@ -528,7 +528,7 @@ export async function sendImapComposed(
   accountId: string,
   externalId: string,
   mode: 'reply' | 'replyAll' | 'forward',
-  data: { to: string[]; cc: string[]; subject: string; html: string },
+  data: { to: string[]; cc: string[]; subject: string; html: string; attachments?: { name: string; contentType: string; buffer: Buffer }[] },
 ): Promise<void> {
   const acc = await prisma.emailAccount.findUnique({ where: { id: accountId } });
   if (!acc || !acc.imapHost || !acc.imapUser || !acc.imapPasswordEnc) throw new Error('Conta IMAP sem dados de ligação');
@@ -561,6 +561,7 @@ export async function sendImapComposed(
   mail.attachments = (p.attachments || [])
     .filter((a: any) => mode === 'forward' || (a.cid && a.contentDisposition === 'inline'))
     .map((a: any) => ({ filename: a.filename, content: a.content, contentType: a.contentType, cid: a.cid || undefined, contentDisposition: a.contentDisposition }));
+  for (const a of data.attachments || []) mail.attachments.push({ filename: a.name, content: a.buffer, contentType: a.contentType });
 
   const raw: Buffer = await new Promise((resolve, reject) =>
     new MailComposer(mail).compile().build((err: any, msg: Buffer) => (err ? reject(err) : resolve(msg))));
