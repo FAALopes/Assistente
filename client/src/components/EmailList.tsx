@@ -381,7 +381,7 @@ function EmailList({
       title: 'Data',
       dataIndex: 'receivedAt',
       key: 'receivedAt',
-      width: 104,
+      width: 128,
       sorter: true,
       sortOrder: filters.sortField === 'receivedAt' ? filters.sortOrder : undefined,
       defaultSortOrder: !filters.sortField ? 'descend' as const : undefined,
@@ -389,9 +389,13 @@ function EmailList({
         const d = new Date(date);
         const now = new Date();
         // Always the date AND the time; the year only when it is not the current one
-        const day = d.toLocaleDateString('pt-PT', d.getFullYear() === now.getFullYear()
-          ? { day: '2-digit', month: '2-digit' }
-          : { day: '2-digit', month: '2-digit', year: '2-digit' });
+        const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+        const diffDays = Math.round((startOf(now) - startOf(d)) / 86400000);
+        const wd = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getDay()];
+        const day = diffDays === 0 ? 'Hoje' : diffDays === 1 ? 'Ontem'
+          : `${wd} ${d.toLocaleDateString('pt-PT', d.getFullYear() === now.getFullYear()
+            ? { day: '2-digit', month: '2-digit' }
+            : { day: '2-digit', month: '2-digit', year: '2-digit' })}`;
         const time = d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
         return (
           <span style={{ fontSize: 11, color: '#595959', whiteSpace: 'nowrap' }} title={d.toLocaleString('pt-PT')}>
