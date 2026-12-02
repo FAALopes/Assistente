@@ -297,3 +297,39 @@ model SenderLogin {
 
   @@map("sender_logins")
 }
+
+// "Enviar para Claude": a request the user wrote about one email, what Claude did and answered.
+// No relation to Email on purpose: the history stays even if the email leaves the database.
+model ClaudeRequest {
+  id           String       @id @default(uuid())
+  emailId      String
+  emailSubject String?
+  prompt       String
+  status       String       @default("running") // running | done | error
+  answer       String?
+  error        String?
+  steps        Json         @default("[]")
+  model        String?
+  inputTokens  Int?
+  outputTokens Int?
+  createdAt    DateTime     @default(now())
+  finishedAt   DateTime?
+  files        ClaudeFile[]
+
+  @@index([emailId, createdAt])
+  @@map("claude_requests")
+}
+
+// A file Claude produced for a request (e.g. a filled-in Word template)
+model ClaudeFile {
+  id          String        @id @default(uuid())
+  requestId   String
+  request     ClaudeRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  name        String
+  contentType String
+  data        Bytes
+  createdAt   DateTime      @default(now())
+
+  @@index([requestId])
+  @@map("claude_files")
+}

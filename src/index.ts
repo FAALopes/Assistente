@@ -17,6 +17,8 @@ import syncRoutes from './routes/sync';
 import archiveRoutes from './routes/archive';
 import categoryRoutes from './routes/categories';
 import senderLoginRoutes from './routes/senderLogins';
+import claudeRoutes from './routes/claude';
+import { cleanupOrphanClaudeRequests } from './services/claudeAgent';
 import { startAutoCleanup, runCleanup } from './services/autoCleanup';
 import { cleanupOrphanJobs, startAutoSync } from './services/syncJob';
 import { requireAuth, requireAuthOrCronToken } from './middleware/auth';
@@ -89,6 +91,7 @@ app.use('/api/sync', syncRoutes);
 app.use('/api/archive', archiveRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/sender-logins', senderLoginRoutes);
+app.use('/api/claude', claudeRoutes);
 
 // Serve frontend static files in production
 const clientPath = path.join(__dirname, '..', 'dist', 'client');
@@ -118,6 +121,7 @@ process.on('SIGTERM', async () => {
 app.listen(PORT, () => {
   console.log(`Assistente backend running on port ${PORT}`);
   startAutoCleanup();
+  cleanupOrphanClaudeRequests().catch(e => console.error('[claude] cleanup failed:', e));
   cleanupOrphanJobs()
     .catch(e => console.error('[SyncJob] cleanup orphans failed:', e))
     .finally(() => startAutoSync());

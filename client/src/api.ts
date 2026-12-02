@@ -17,6 +17,7 @@ import type {
   EmailActionMatch,
   Category,
   CategoryEmail,
+  ClaudeRequest,
 } from './types';
 
 const api = axios.create({
@@ -517,6 +518,20 @@ export async function moveEmailToFolder(
 ): Promise<{ moved: boolean; folder: string; warning?: string }> {
   const { data } = await api.post(`/api/emails/${id}/move`, { folderId, accountId });
   return data;
+}
+
+// "Enviar para Claude"
+export async function getClaudeSources(): Promise<{ key: string; label: string }[]> {
+  return (await api.get('/api/claude/sources')).data;
+}
+export async function getClaudeRequests(emailId: string): Promise<ClaudeRequest[]> {
+  return (await api.get(`/api/claude/email/${emailId}`)).data;
+}
+export async function sendClaudeRequest(emailId: string, prompt: string): Promise<{ id: string }> {
+  return (await api.post(`/api/claude/email/${emailId}`, { prompt })).data;
+}
+export async function getClaudeRequest(id: string): Promise<ClaudeRequest> {
+  return (await api.get(`/api/claude/request/${id}`)).data;
 }
 
 export async function forgetRecentFolder(accountId: string, folderId: string): Promise<void> {

@@ -210,3 +210,17 @@ export interface EmailActionMatch {
   action: EmailAction | null;
   score: number;
 }
+
+export interface ClaudeStep { at: string; kind: 'info' | 'tool' | 'error'; text: string; detail?: string }
+export interface ClaudeRequest {
+  id: string;
+  emailId: string;
+  prompt: string;
+  status: 'running' | 'done' | 'error';
+  answer: string | null;
+  error: string | null;
+  steps: ClaudeStep[];
+  createdAt: string;
+  finishedAt: string | null;
+  files: { id: string; name: string }[];
+}

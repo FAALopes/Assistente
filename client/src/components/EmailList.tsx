@@ -9,7 +9,9 @@ import {
   EditOutlined,
   FolderAddOutlined,
   FolderOpenOutlined,
+  RobotOutlined,
 } from '@ant-design/icons';
+import ClaudeModal from './ClaudeModal';
 import { matchEmailAction, updateCategory, applyArchiveRulesToEmail, moveEmailToFolder, forgetRecentFolder } from '../api';
 import DefineActionModal from './DefineActionModal';
 import { useSenderLogins, findSenderLogin, openLogin, SenderLoginModal } from '../senderLogins';
@@ -101,6 +103,7 @@ function EmailList({
   const [editingAction, setEditingAction] = useState<EmailAction | null>(null);
   const [moveEmail, setMoveEmail] = useState<Email | null>(null);
   const senderLogins = useSenderLogins();
+  const [claudeEmail, setClaudeEmail] = useState<Email | null>(null); // email open in "Enviar para Claude"
   const [loginFrom, setLoginFrom] = useState<string | null>(null); // sender being associated to a login site
   const [moving, setMoving] = useState(false);
   // Whole folder in one scrollable (virtualised) list, sized to the window
@@ -698,6 +701,14 @@ function EmailList({
             );
           })()}
           <div
+            style={{ padding: '8px 12px', cursor: 'pointer', borderRadius: 4, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f5f5'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+            onClick={() => { if (ctxMenu) setClaudeEmail(ctxMenu.email); setCtxMenu(null); }}
+          >
+            <RobotOutlined style={{ color: '#d4621a' }} /> Enviar para Claude...
+          </div>
+          <div
             style={{
               padding: '8px 12px',
               cursor: 'pointer',
@@ -756,6 +767,7 @@ function EmailList({
       )}
 
       <SenderLoginModal from={loginFrom} onClose={() => setLoginFrom(null)} />
+      <ClaudeModal email={claudeEmail} onClose={() => setClaudeEmail(null)} />
 
       <Modal
         title="Enviar para pasta"
