@@ -153,7 +153,7 @@ function App() {
     fetchFolders();
     fetchSuggestions();
     fetchRecentApplications();
-    reloadCategories().catch(() => message.error('Erro ao carregar categorias'));
+    reloadCategories().catch(() => message.error('Erro ao carregar prioridades'));
   }, [fetchAccounts, fetchFolders, fetchSuggestions, fetchRecentApplications]);
 
   useEffect(() => {
@@ -340,7 +340,7 @@ function App() {
     setRulePreviewLoading(true);
     try {
       const result = await applyRules();
-      message.success(`${result.applied} email${result.applied !== 1 ? 's' : ''} categorizado${result.applied !== 1 ? 's' : ''}`);
+      message.success(`${result.applied} email${result.applied !== 1 ? 's' : ''} com prioridade atribuída`);
       setRulePreviewOpen(false);
       setRulePreviewData(null);
       fetchEmails();
@@ -366,7 +366,7 @@ function App() {
         // After sync, AUTOMATICALLY apply rules (no popup)
         const result = await applyRules();
         if (result.applied > 0) {
-          message.info(`Sincronização: ${result.applied} email${result.applied !== 1 ? 's' : ''} categorizado${result.applied !== 1 ? 's' : ''} automaticamente`);
+          message.info(`Sincronização: ${result.applied} email${result.applied !== 1 ? 's' : ''} com prioridade atribuída automaticamente`);
           fetchEmails();
           fetchRecentApplications();
         }
@@ -495,7 +495,7 @@ function App() {
           }}
         >
           <Space size={0}>
-            <Tooltip title="Por ler e ainda sem categoria, na caixa de entrada de todas as caixas">
+            <Tooltip title="Por ler e ainda sem prioridade, na caixa de entrada de todas as caixas">
               <Button
                 type={tab === 'mail' && filters.agora ? 'primary' : 'text'}
                 icon={<InboxOutlined />}
@@ -510,7 +510,7 @@ function App() {
                 AGORA
               </Button>
             </Tooltip>
-            <Tooltip title="Já com categoria, na caixa de entrada de todas as caixas">
+            <Tooltip title="Já com prioridade, na caixa de entrada de todas as caixas">
               <Button
                 type={tab === 'mail' && filters.tratar ? 'primary' : 'text'}
                 style={{ fontWeight: 600 }}
@@ -524,7 +524,7 @@ function App() {
                 TRATAR
               </Button>
             </Tooltip>
-            <Tooltip title="Tudo o que ainda não tem categoria, na caixa de entrada de todas as caixas">
+            <Tooltip title="Tudo o que ainda não tem prioridade, na caixa de entrada de todas as caixas">
               <Button
                 type={tab === 'mail' && filters.inboxes ? 'primary' : 'text'}
                 icon={<ClockCircleOutlined />}
@@ -597,7 +597,7 @@ function App() {
               icon={<TagsOutlined />}
               onClick={() => setCategoriesOpen(true)}
             >
-              Categorias
+              Prioridades
             </Button>
             <Button
               icon={<SettingOutlined />}

@@ -51,7 +51,7 @@ function RecentApplicationsBanner({ applications, onRefresh }: Props) {
         message={
           <Space>
             <Text strong>
-              {applications.length} email{applications.length !== 1 ? 's' : ''} categorizado{applications.length !== 1 ? 's' : ''} automaticamente por regras
+              {applications.length} email{applications.length !== 1 ? 's' : ''} com prioridade atribuída automaticamente por regras
             </Text>
           </Space>
         }

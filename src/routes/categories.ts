@@ -38,7 +38,7 @@ router.post('/', async (req: Request, res: Response) => {
 
     const cats = await listCategories();
     if (cats.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
-      res.status(409).json({ error: 'Já existe uma categoria com esse nome' });
+      res.status(409).json({ error: 'Já existe uma prioridade com esse nome' });
       return;
     }
     const maxOrder = cats.reduce((m, c) => Math.max(m, c.sortOrder), 0);
@@ -89,14 +89,14 @@ router.put('/:key', async (req: Request, res: Response) => {
     const key = req.params.key as string;
     const cats = await listCategories();
     const current = cats.find((c) => c.key === key);
-    if (!current) { res.status(404).json({ error: 'Categoria não encontrada' }); return; }
+    if (!current) { res.status(404).json({ error: 'Prioridade não encontrada' }); return; }
 
     let name = current.name;
     if (req.body?.name !== undefined) {
       name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
       if (!name) { res.status(400).json({ error: 'O nome é obrigatório' }); return; }
       if (cats.some((c) => c.key !== key && c.name.toLowerCase() === name.toLowerCase())) {
-        res.status(409).json({ error: 'Já existe uma categoria com esse nome' });
+        res.status(409).json({ error: 'Já existe uma prioridade com esse nome' });
         return;
       }
     }
@@ -147,11 +147,11 @@ router.delete('/:key', async (req: Request, res: Response) => {
   try {
     const key = req.params.key as string;
     if (isBuiltin(key)) {
-      res.status(400).json({ error: 'As categorias de sistema não podem ser apagadas' });
+      res.status(400).json({ error: 'As prioridades de sistema não podem ser apagadas' });
       return;
     }
     const existing = await prisma.category.findUnique({ where: { key } });
-    if (!existing) { res.status(404).json({ error: 'Categoria não encontrada' }); return; }
+    if (!existing) { res.status(404).json({ error: 'Prioridade não encontrada' }); return; }
 
     const [reset] = await prisma.$transaction([
       prisma.email.updateMany({ where: { category: key }, data: { category: UNCATEGORIZED, categorySetAt: null } }),

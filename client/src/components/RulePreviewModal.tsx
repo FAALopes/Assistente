@@ -111,7 +111,7 @@ function RulePreviewModal({ open, data, loading, onApply, onCancel }: RulePrevie
       ]}
     >
       {matches.length === 0 ? (
-        <Empty description="Nenhuma regra corresponde a emails por categorizar" />
+        <Empty description="Nenhuma regra corresponde a emails sem prioridade" />
       ) : (
         <>
           <Text type="secondary" style={{ marginBottom: 16, display: 'block' }}>

@@ -18,7 +18,7 @@ export const BUILTIN_CATEGORIES: CategoryInfo[] = [
   { key: 'DELETE', name: 'Apagar', color: '#f5222d', sortOrder: 30, builtin: true },
   { key: 'SAVE_LATER', name: 'Guardar', color: '#52c41a', sortOrder: 40, builtin: true },
   { key: 'SAVE_ONEDRIVE', name: 'OneDrive', color: '#13c2c2', sortOrder: 50, builtin: true },
-  { key: UNCATEGORIZED, name: 'Sem categoria', color: null, sortOrder: 60, builtin: true },
+  { key: UNCATEGORIZED, name: 'Sem prioridade', color: null, sortOrder: 60, builtin: true },
 ];
 
 const BUILTIN_KEYS = new Set(BUILTIN_CATEGORIES.map((c) => c.key));

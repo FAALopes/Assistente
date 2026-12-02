@@ -77,7 +77,7 @@ function EmailList({
     try {
       await updateCategory(id, cat);
     } catch {
-      message.error('Erro ao mudar categoria');
+      message.error('Erro ao mudar prioridade');
     }
     onRefresh?.();
   };
@@ -393,7 +393,7 @@ function EmailList({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => onManageCategories()}
                 >
-                  Gerir categorias...
+                  Gerir prioridades...
                 </div>
               )}
             </>

@@ -83,7 +83,7 @@ function CategoriesPanel({ open, onClose, onChanged }: Props) {
   const [delLoading, setDelLoading] = useState(false);
 
   useEffect(() => {
-    if (open) reloadCategories().catch(() => message.error('Erro ao carregar categorias'));
+    if (open) reloadCategories().catch(() => message.error('Erro ao carregar prioridades'));
   }, [open]);
 
   useEffect(() => {
@@ -132,7 +132,7 @@ function CategoriesPanel({ open, onClose, onChanged }: Props) {
       setNewName('');
       setNewColor(null);
       await reloadCategories();
-    } catch (e) { fail(e, 'Erro ao criar categoria'); }
+    } catch (e) { fail(e, 'Erro ao criar prioridade'); }
     finally { setBusy(false); }
   };
 
@@ -142,13 +142,13 @@ function CategoriesPanel({ open, onClose, onChanged }: Props) {
       const r = await deleteCategory(c.key);
       message.success(
         r.emailsReset > 0
-          ? `Categoria apagada; ${r.emailsReset} email(s) ficaram "Sem categoria"`
-          : 'Categoria apagada',
+          ? `Prioridade apagada; ${r.emailsReset} email(s) ficaram "Sem prioridade"`
+          : 'Prioridade apagada',
       );
       setDeleting(null);
       await reloadCategories();
       if (r.emailsReset > 0) onChanged();
-    } catch (e) { fail(e, 'Erro ao apagar categoria'); }
+    } catch (e) { fail(e, 'Erro ao apagar prioridade'); }
     finally { setBusy(false); }
   };
 
@@ -162,13 +162,13 @@ function CategoriesPanel({ open, onClose, onChanged }: Props) {
       const r = await getCategoryEmails(c.key);
       setDelEmails(r.emails);
       setDelTotal(r.total);
-    } catch (e) { fail(e, 'Erro ao carregar os emails da categoria'); }
+    } catch (e) { fail(e, 'Erro ao carregar os emails da prioridade'); }
     finally { setDelLoading(false); }
   };
 
   return (
     <>
-      <Modal title="Categorias" open={open} onCancel={onClose} footer={null} width={560}>
+      <Modal title="Prioridades" open={open} onCancel={onClose} footer={null} width={560}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {categories.map((c, i) => (
             <div key={c.key} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -187,7 +187,7 @@ function CategoriesPanel({ open, onClose, onChanged }: Props) {
                 {c.emailCount || 0} email{c.emailCount === 1 ? '' : 's'}
               </span>
               {c.builtin ? (
-                <Tooltip title="Categoria de sistema (usada pelas regras): pode mudar nome, cor e ordem, mas não apagar">
+                <Tooltip title="Prioridade de sistema (usada pelas regras): pode mudar nome, cor e ordem, mas não apagar">
                   <Button type="text" size="small" icon={<LockOutlined />} disabled />
                 </Tooltip>
               ) : (
@@ -200,7 +200,7 @@ function CategoriesPanel({ open, onClose, onChanged }: Props) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 16, paddingTop: 12, borderTop: '1px solid #f0f0f0' }}>
           <ColorChooser value={newColor} onChange={setNewColor} />
           <Input
-            placeholder="Nome da nova categoria"
+            placeholder="Nome da nova prioridade"
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             onPressEnter={add}
@@ -213,20 +213,20 @@ function CategoriesPanel({ open, onClose, onChanged }: Props) {
       </Modal>
 
       <Modal
-        title={deleting ? <>Apagar categoria <ColoredTag name={deleting.name} color={deleting.color} /></> : ''}
+        title={deleting ? <>Apagar prioridade <ColoredTag name={deleting.name} color={deleting.color} /></> : ''}
         open={deleting !== null}
         onCancel={() => setDeleting(null)}
         width={720}
         footer={[
           <Button key="c" onClick={() => setDeleting(null)}>Cancelar</Button>,
           <Button key="d" danger type="primary" loading={busy} onClick={() => deleting && doDelete(deleting)}>
-            Apagar categoria
+            Apagar prioridade
           </Button>,
         ]}
       >
         <p style={{ marginTop: 0 }}>
           Há <strong>{delTotal}</strong> email{delTotal === 1 ? '' : 's'} classificado{delTotal === 1 ? '' : 's'} com
-          esta categoria. Se a apagar, {delTotal === 1 ? 'fica' : 'ficam'} "Sem categoria" (os emails não são apagados).
+          esta prioridade. Se a apagar, {delTotal === 1 ? 'fica' : 'ficam'} "Sem prioridade" (os emails não são apagados).
         </p>
         <Table<CategoryEmail>
           size="small"
