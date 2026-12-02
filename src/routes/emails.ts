@@ -53,13 +53,21 @@ router.get('/', async (req: Request, res: Response) => {
       where.AND = [{ OR: pairs.length > 0 ? pairs : [{ id: '__none__' }] }];
     }
 
-    // "AGORA": unread mail sitting in the inbox of every mailbox
+    // "AGORA": unread mail, not yet categorised, sitting in the inbox of every mailbox
     if (req.query.agora === '1' || req.query.agora === 'true') {
       where.isRead = false;
       const ids = (await prisma.emailAccount.findMany({ select: { id: true } })).map((a) => a.id);
       const inbox = await resolveFolderIdForAccounts(ids, 'inbox');
       const pairs = [...inbox.entries()].map(([accountId, folder]) => ({ accountId, folder }));
-      where.AND = [{ OR: pairs.length > 0 ? pairs : [{ id: '__none__' }] }];
+      where.AND = [{ OR: pairs.length > 0 ? pairs : [{ id: '__none__' }] }, { category: 'UNCATEGORIZED' }];
+    }
+
+    // "TRATAR": mail already categorised (read or not) sitting in the inbox of every mailbox
+    if (req.query.tratar === '1' || req.query.tratar === 'true') {
+      const ids = (await prisma.emailAccount.findMany({ select: { id: true } })).map((a) => a.id);
+      const inbox = await resolveFolderIdForAccounts(ids, 'inbox');
+      const pairs = [...inbox.entries()].map(([accountId, folder]) => ({ accountId, folder }));
+      where.AND = [{ OR: pairs.length > 0 ? pairs : [{ id: '__none__' }] }, { category: { not: 'UNCATEGORIZED' } }];
     }
 
     // "SPAM": everything sitting in the junk folder of every mailbox
@@ -84,7 +92,7 @@ router.get('/', async (req: Request, res: Response) => {
     const direction = sortOrder === 'ascend' ? 'asc' : 'desc';
     // AGORA and SPAM group the mail by mailbox, in the same order as the accounts in the sidebar
     // (unless the user sorted by a column)
-    const isAgora = ['inboxes', 'spam', 'agora'].some((k) => req.query[k] === '1' || req.query[k] === 'true');
+    const isAgora = ['inboxes', 'spam', 'agora', 'tratar'].some((k) => req.query[k] === '1' || req.query[k] === 'true');
     const orderBy: any = isAgora && !sortField
       ? [{ account: { sortOrder: 'asc' } }, { account: { createdAt: 'desc' } }, { receivedAt: 'desc' }]
       : { [field]: direction };

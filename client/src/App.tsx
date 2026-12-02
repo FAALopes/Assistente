@@ -458,10 +458,10 @@ function App() {
             selectedAccountId={filters.account}
             selectedFolder={filters.folder}
             onSelectAccount={(accountId) =>
-              handleFilterChange({ account: accountId, inboxes: undefined, spam: undefined, agora: undefined })
+              handleFilterChange({ account: accountId, inboxes: undefined, spam: undefined, agora: undefined, tratar: undefined })
             }
             onSelectFolder={(folder) =>
-              handleFilterChange({ folder, inboxes: undefined, spam: undefined, agora: undefined })
+              handleFilterChange({ folder, inboxes: undefined, spam: undefined, agora: undefined, tratar: undefined })
             }
             onAccountUpdated={fetchAccounts}
             onSyncAccount={handleSync}
@@ -484,7 +484,7 @@ function App() {
           }}
         >
           <Space size={0}>
-            <Tooltip title="Tudo o que está por ler na caixa de entrada de todas as caixas">
+            <Tooltip title="Por ler e ainda sem categoria, na caixa de entrada de todas as caixas">
               <Button
                 type={tab === 'mail' && filters.agora ? 'primary' : 'text'}
                 icon={<InboxOutlined />}
@@ -493,10 +493,24 @@ function App() {
                   const on = tab === 'mail' && filters.agora;
                   setTab('mail');
                   if (on) { fetchEmails(); return; }
-                  handleFilterChange({ agora: true, inboxes: undefined, spam: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
+                  handleFilterChange({ agora: true, tratar: undefined, inboxes: undefined, spam: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
                 AGORA
+              </Button>
+            </Tooltip>
+            <Tooltip title="Já com categoria, na caixa de entrada de todas as caixas">
+              <Button
+                type={tab === 'mail' && filters.tratar ? 'primary' : 'text'}
+                style={{ fontWeight: 600 }}
+                onClick={() => {
+                  const on = tab === 'mail' && filters.tratar;
+                  setTab('mail');
+                  if (on) { fetchEmails(); return; }
+                  handleFilterChange({ tratar: true, agora: undefined, inboxes: undefined, spam: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
+                }}
+              >
+                TRATAR
               </Button>
             </Tooltip>
             <Tooltip title="Tudo o que está na caixa de entrada de todas as caixas">
@@ -508,15 +522,15 @@ function App() {
                   const on = tab === 'mail' && filters.inboxes;
                   setTab('mail');
                   if (on) { fetchEmails(); return; } // clicking again keeps the view and reloads it
-                  handleFilterChange({ inboxes: true, spam: undefined, agora: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
+                  handleFilterChange({ inboxes: true, spam: undefined, agora: undefined, tratar: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
                 INBOXES
               </Button>
             </Tooltip>
             <Button
-              type={tab === 'mail' && !filters.inboxes && !filters.spam && !filters.agora ? 'primary' : 'text'}
-              onClick={() => { setTab('mail'); if (filters.inboxes || filters.spam || filters.agora) handleFilterChange({ inboxes: undefined, spam: undefined, agora: undefined }); }}
+              type={tab === 'mail' && !filters.inboxes && !filters.spam && !filters.agora && !filters.tratar ? 'primary' : 'text'}
+              onClick={() => { setTab('mail'); if (filters.inboxes || filters.spam || filters.agora || filters.tratar) handleFilterChange({ inboxes: undefined, spam: undefined, agora: undefined, tratar: undefined }); }}
               style={{ fontWeight: 600 }}
             >
               Emails
@@ -530,7 +544,7 @@ function App() {
                   const on = tab === 'mail' && filters.spam;
                   setTab('mail');
                   if (on) { fetchEmails(); return; } // clicking again keeps the view and reloads it
-                  handleFilterChange({ spam: true, inboxes: undefined, agora: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
+                  handleFilterChange({ spam: true, inboxes: undefined, agora: undefined, tratar: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
                 SPAM
