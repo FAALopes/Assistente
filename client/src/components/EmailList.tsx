@@ -347,7 +347,7 @@ function EmailList({
         const suggestion = suggestionMap.get(record.id);
         return (
           <Space>
-            <span style={{ fontWeight: record.isRead ? 400 : 700, color: record.isRead ? '#737373' : '#0958d9' }}>
+            <span style={{ fontWeight: record.isRead ? 400 : 700, color: record.isRead ? '#737373' : '#000' }}>
               {subject || '(sem assunto)'}
             </span>
             {suggestion && (
