@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { RuleAction } from '@prisma/client';
-import { isValidCategory } from '../services/categories';
+import { isValidCategory, listCategories } from '../services/categories';
 import { prisma } from '../index';
 import { deleteEmail as mailDeleteEmail, moveEmailToInbox as mailMoveToInbox, moveEmailToFolder as mailMoveToFolder, getRawMime, importMime, getComposeDefaults, sendComposed, markRead } from '../services/mailService';
 import { getValidToken, fetchMessageBody } from '../services/graphService';
@@ -97,20 +97,33 @@ router.get('/', async (req: Request, res: Response) => {
       ? [{ account: { sortOrder: 'asc' } }, { account: { createdAt: 'desc' } }, { receivedAt: 'desc' }]
       : { [field]: direction };
 
-    const [emails, total] = await Promise.all([
-      prisma.email.findMany({
+    // Sorting by priority (the category) follows the order set in the categories window, not the
+    // alphabet, so it is done here; within a priority: mailbox, then newest first.
+    // It is the default order of TRATAR.
+    const isTratar = req.query.tratar === '1' || req.query.tratar === 'true';
+    const byPriority = sortField === 'category' || (isTratar && !sortField);
+    const include = { account: { select: { id: true, email: true, displayName: true } } };
+
+    let emails;
+    let total: number;
+    if (byPriority) {
+      const rank = new Map((await listCategories()).map((c, i) => [c.key, i]));
+      const dir = sortField === 'category' && sortOrder !== 'ascend' ? -1 : 1;
+      const all = await prisma.email.findMany({
         where,
-        orderBy,
-        take: limitNum,
-        skip,
-        include: {
-          account: {
-            select: { id: true, email: true, displayName: true },
-          },
-        },
-      }),
-      prisma.email.count({ where }),
-    ]);
+        orderBy: [{ account: { sortOrder: 'asc' } }, { account: { createdAt: 'desc' } }, { receivedAt: 'desc' }],
+        include,
+      });
+      const r = (k: string) => rank.get(k) ?? rank.size;
+      all.sort((a, b) => dir * (r(a.category) - r(b.category))); // stable: keeps mailbox/date order
+      total = all.length;
+      emails = all.slice(skip, skip + limitNum);
+    } else {
+      [emails, total] = await Promise.all([
+        prisma.email.findMany({ where, orderBy, take: limitNum, skip, include }),
+        prisma.email.count({ where }),
+      ]);
+    }
 
     res.json({
       data: emails,

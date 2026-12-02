@@ -346,10 +346,16 @@ function EmailList({
       },
     },
     {
-      title: 'Categoria',
+      title: 'Prioridade',
       dataIndex: 'category',
       key: 'category',
-      width: 128,
+      width: 150,
+      sorter: true,
+      sortOrder: filters.sortField === 'category' ? filters.sortOrder
+        : filters.tratar && !filters.sortField ? 'ascend' as const : undefined,
+      filters: categories.map((cat) => ({ value: cat.key, text: <ColoredTag name={cat.name} color={cat.color} /> })),
+      filterMultiple: false,
+      filteredValue: filters.category ? [filters.category] : null,
       render: (category: EmailCategory, record: Email) => (
         <Select
           size="small"
@@ -387,7 +393,7 @@ function EmailList({
       width: 128,
       sorter: true,
       sortOrder: filters.sortField === 'receivedAt' ? filters.sortOrder : undefined,
-      defaultSortOrder: !filters.sortField ? 'descend' as const : undefined,
+      defaultSortOrder: !filters.sortField && !filters.tratar ? 'descend' as const : undefined,
       render: (date: string) => {
         const d = new Date(date);
         const now = new Date();
@@ -465,7 +471,7 @@ function EmailList({
           onChange={(val) => onFilterChange({ folder: val })}
         />
         <Select
-          placeholder="Categoria"
+          placeholder="Prioridade"
           allowClear
           style={{ minWidth: 160 }}
           options={categoryOptions}
@@ -533,7 +539,11 @@ function EmailList({
             setCtxMenu({ email: record, x: e.clientX, y: e.clientY });
           },
         })}
-        onChange={(_pagination, _filters, sorter) => {
+        onChange={(_pagination, tableFilters, sorter, extra) => {
+          if (extra.action === 'filter') {
+            onFilterChange({ category: (tableFilters.category?.[0] as EmailCategory | undefined) || undefined });
+            return;
+          }
           if (!Array.isArray(sorter) && sorter.columnKey) {
             onFilterChange({
               sortField: sorter.order ? (sorter.columnKey as string) : undefined,
