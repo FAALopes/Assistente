@@ -365,6 +365,7 @@ function EmailList({
       key: 'category',
       width: 150,
       sorter: true,
+      sortDirections: ['ascend', 'descend', 'ascend'] as const, // every click swaps ASC/DESC
       sortOrder: filters.sortField === 'category' ? filters.sortOrder
         : filters.tratar && !filters.sortField ? 'ascend' as const : undefined,
       filters: categories.map((cat) => ({ value: cat.key, text: <ColoredTag name={cat.name} color={cat.color} /> })),
@@ -558,10 +559,11 @@ function EmailList({
             onFilterChange({ category: (tableFilters.category?.[0] as EmailCategory | undefined) || undefined });
             return;
           }
-          if (!Array.isArray(sorter) && sorter.columnKey) {
+          // A third click on a column takes its sort away: antd then sends no column at all
+          if (!Array.isArray(sorter)) {
             onFilterChange({
-              sortField: sorter.order ? (sorter.columnKey as string) : undefined,
-              sortOrder: sorter.order || undefined,
+              sortField: sorter.order && sorter.columnKey ? (sorter.columnKey as string) : undefined,
+              sortOrder: sorter.order && sorter.columnKey ? sorter.order : undefined,
             });
           }
         }}
