@@ -519,6 +519,10 @@ export async function moveEmailToFolder(
   return data;
 }
 
+export async function forgetRecentFolder(accountId: string, folderId: string): Promise<void> {
+  await api.post('/api/emails/folders/forget-recent', { accountId, folderId });
+}
+
 export async function getComposeDefaults(
   id: string, mode: 'reply' | 'replyAll' | 'forward',
 ): Promise<{ to: string[]; cc: string[]; subject: string; from: string }> {

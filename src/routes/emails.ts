@@ -207,6 +207,25 @@ router.get('/folders', async (req: Request, res: Response) => {
   }
 });
 
+// POST /api/emails/folders/forget-recent - take a folder out of the "last used folders" list
+router.post('/folders/forget-recent', async (req: Request, res: Response) => {
+  try {
+    const { accountId, folderId } = req.body || {};
+    if (typeof accountId !== 'string' || typeof folderId !== 'string') {
+      res.status(400).json({ error: 'accountId and folderId are required' });
+      return;
+    }
+    await prisma.mailFolder.update({
+      where: { accountId_id: { accountId, id: folderId } },
+      data: { lastMovedToAt: null },
+    });
+    res.json({ ok: true });
+  } catch (error) {
+    console.error('Error forgetting recent folder:', error);
+    res.status(500).json({ error: 'Failed to update folder' });
+  }
+});
+
 // PATCH /api/emails/:id/category - Update email category
 router.patch('/:id/category', async (req: Request, res: Response) => {
   try {

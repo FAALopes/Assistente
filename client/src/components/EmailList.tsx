@@ -10,7 +10,7 @@ import {
   FolderAddOutlined,
   FolderOpenOutlined,
 } from '@ant-design/icons';
-import { matchEmailAction, updateCategory, applyArchiveRulesToEmail, moveEmailToFolder } from '../api';
+import { matchEmailAction, updateCategory, applyArchiveRulesToEmail, moveEmailToFolder, forgetRecentFolder } from '../api';
 import DefineActionModal from './DefineActionModal';
 import { useSenderLogins, findSenderLogin, openLogin, SenderLoginModal } from '../senderLogins';
 import type { EmailAction } from '../types';
@@ -146,8 +146,22 @@ function EmailList({
   })();
 
   // The 30 folders most recently used as destination, newest first (kept in the database)
+  // Folders taken out of the list: value -> the date they had then (using one again brings it back)
+  const [forgotten, setForgotten] = useState<Record<string, string>>({});
+  const forgetRecent = async (accountId: string, folderId: string, at: string) => {
+    const value = `${accountId}${SEP}${folderId}`;
+    setForgotten((m) => ({ ...m, [value]: at }));
+    try {
+      await forgetRecentFolder(accountId, folderId);
+    } catch {
+      setForgotten((m) => { const n = { ...m }; delete n[value]; return n; });
+      message.error('Erro ao retirar a pasta da lista');
+    }
+  };
   const recentFolders = !moveEmail ? [] : accounts
-    .flatMap((acc) => (foldersByAccount?.[acc.id] || []).filter((f) => f.lastMovedToAt).map((f) => ({ acc, f })))
+    .flatMap((acc) => (foldersByAccount?.[acc.id] || [])
+      .filter((f) => f.lastMovedToAt && forgotten[`${acc.id}${SEP}${f.id}`] !== f.lastMovedToAt)
+      .map((f) => ({ acc, f })))
     .sort((x, y) => (y.f.lastMovedToAt! > x.f.lastMovedToAt! ? 1 : -1))
     .slice(0, 30);
 
@@ -796,15 +810,25 @@ function EmailList({
                       onClick={() => { if (!same && !moving) setMoveTarget(value); }}
                       onDoubleClick={() => { if (!same && !moving) handleMove(value); }}
                       style={{
-                        padding: '4px 8px', borderRadius: 4, lineHeight: 1.3, marginBottom: 2,
+                        display: 'flex', alignItems: 'center', gap: 4,
+                        padding: '4px 4px 4px 8px', borderRadius: 4, lineHeight: 1.3, marginBottom: 2,
                         cursor: same ? 'not-allowed' : 'pointer', opacity: same ? 0.45 : 1,
                         background: on ? '#e6f4ff' : 'transparent', border: `1px solid ${on ? '#91caff' : 'transparent'}`,
                       }}
                     >
-                      <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.label}</div>
-                      <div style={{ fontSize: 11, color: '#8c8c8c', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {(acc.displayName || acc.email)}{f.path && f.path !== f.label ? ` · ${f.path}` : ''}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.label}</div>
+                        <div style={{ fontSize: 11, color: '#8c8c8c', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {(acc.displayName || acc.email)}{f.path && f.path !== f.label ? ` · ${f.path}` : ''}
+                        </div>
                       </div>
+                      <Tooltip title="Retirar desta lista (a pasta não é apagada)">
+                        <Button
+                          type="text" size="small" style={{ color: '#bfbfbf', flexShrink: 0 }}
+                          onClick={(e) => { e.stopPropagation(); if (on) setMoveTarget(undefined); forgetRecent(acc.id, f.id, f.lastMovedToAt!); }}
+                          onDoubleClick={(e) => e.stopPropagation()}
+                        >✕</Button>
+                      </Tooltip>
                     </div>
                   );
                 })}
