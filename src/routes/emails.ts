@@ -45,12 +45,12 @@ router.get('/', async (req: Request, res: Response) => {
       where.category = category;
     }
 
-    // "INBOXES": everything sitting in the inbox of every mailbox
+    // "INBOXES": everything not yet categorised sitting in the inbox of every mailbox
     if (req.query.inboxes === '1' || req.query.inboxes === 'true') {
       const ids = (await prisma.emailAccount.findMany({ select: { id: true } })).map((a) => a.id);
       const inbox = await resolveFolderIdForAccounts(ids, 'inbox');
       const pairs = [...inbox.entries()].map(([accountId, folder]) => ({ accountId, folder }));
-      where.AND = [{ OR: pairs.length > 0 ? pairs : [{ id: '__none__' }] }];
+      where.AND = [{ OR: pairs.length > 0 ? pairs : [{ id: '__none__' }] }, { category: 'UNCATEGORIZED' }];
     }
 
     // "AGORA": unread mail, not yet categorised, sitting in the inbox of every mailbox

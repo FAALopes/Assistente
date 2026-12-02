@@ -122,13 +122,13 @@ function App() {
   // Categorising shows at once: the row changes (or leaves the view) before the server answers
   const handleCategoryLocal = useCallback((id: string, cat: EmailCategory) => {
     const uncategorised = cat === 'UNCATEGORIZED';
-    const leaves = (filters.agora && !uncategorised) || (filters.tratar && uncategorised)
+    const leaves = ((filters.agora || filters.inboxes) && !uncategorised) || (filters.tratar && uncategorised)
       || (!!filters.category && filters.category !== cat);
     setEmails((list) => leaves
       ? list.filter((e) => e.id !== id)
       : list.map((e) => (e.id === id ? { ...e, category: cat } : e)));
     if (leaves) setTotal((t) => Math.max(0, t - 1));
-  }, [filters.agora, filters.tratar, filters.category]);
+  }, [filters.agora, filters.inboxes, filters.tratar, filters.category]);
 
   const fetchSuggestions = useCallback(async () => {
     try {
@@ -524,7 +524,7 @@ function App() {
                 TRATAR
               </Button>
             </Tooltip>
-            <Tooltip title="Tudo o que está na caixa de entrada de todas as caixas">
+            <Tooltip title="Tudo o que ainda não tem categoria, na caixa de entrada de todas as caixas">
               <Button
                 type={tab === 'mail' && filters.inboxes ? 'primary' : 'text'}
                 icon={<ClockCircleOutlined />}
