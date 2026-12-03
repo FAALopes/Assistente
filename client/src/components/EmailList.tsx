@@ -390,6 +390,15 @@ function EmailList({
           dropdownRender={(menu) => (
             <>
               {menu}
+              {category !== 'UNCATEGORIZED' && (
+                <div
+                  style={{ borderTop: '1px solid #f0f0f0', marginTop: 4, padding: '6px 12px', fontSize: 12, color: '#cf1322', cursor: 'pointer' }}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => { handleCategoryChange(record.id, 'UNCATEGORIZED' as EmailCategory); (document.activeElement as HTMLElement | null)?.blur(); }}
+                >
+                  ✕ Limpar prioridade
+                </div>
+              )}
               {onManageCategories && (
                 <div
                   style={{ borderTop: '1px solid #f0f0f0', marginTop: 4, padding: '6px 12px', fontSize: 12, color: '#1677ff', cursor: 'pointer' }}
