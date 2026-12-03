@@ -270,6 +270,12 @@ async function syncImapAccount(state: JobState, accountId: string, accountEmail:
     await updateJob(state.jobId, { phase: 'emails' });
   }
 
+  // Rows we hold per folder: a folder whose local count differs from the server's has rows that no
+  // longer exist there (or is missing some), so it must not take the fast path below.
+  const localCounts = new Map<string, number>();
+  for (const g of await prisma.email.groupBy({ by: ['folder'], where: { accountId }, _count: { _all: true } })) {
+    localCounts.set(g.folder, g._count._all);
+  }
   const IMAP_CONCURRENCY = 4;
   const syncOneImapFolder = async (folder: ImapFlatFolder) => {
     if (await checkCancelled(state)) return;
@@ -289,7 +295,8 @@ async function syncImapAccount(state: JobState, accountId: string, accountEmail:
 
       // Fast path: nothing new AND message count matches -> no fetch, no deletion scan
       const serverLastUid = Math.max(0, status.uidNext - 1);
-      if (!uidValidityChanged && effectiveLastUid >= serverLastUid && status.messages === (row?.totalItemCount || 0)) {
+      if (!uidValidityChanged && effectiveLastUid >= serverLastUid && status.messages === (row?.totalItemCount || 0)
+        && (localCounts.get(folder.path) || 0) <= status.messages) {
         return;
       }
 
