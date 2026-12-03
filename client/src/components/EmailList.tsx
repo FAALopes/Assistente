@@ -833,7 +833,7 @@ function EmailList({
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.label}</div>
                         <div style={{ fontSize: 11, color: '#8c8c8c', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {(acc.displayName || acc.email)}{f.path && f.path !== f.label ? ` · ${f.path}` : ''}
+                          {(acc.displayName || acc.email)}{(() => { const pp = f.path && f.path.endsWith(f.label) ? f.path.slice(0, -f.label.length).replace(/[./\\s]+$/, '') : (f.path || ''); return pp ? ` · ${pp}` : ''; })()}
                         </div>
                       </div>
                       <Tooltip title="Retirar desta lista (a pasta não é apagada)">
