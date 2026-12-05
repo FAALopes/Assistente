@@ -1,6 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
-import { Spin } from 'antd';
-import { getEmailBody } from '../api';
+import { Button, Spin, message } from 'antd';
+import { getEmailBody, setEmailRisk, type EmailRisk } from '../api';
+
+// Warning shown above an email whose sender or links look like fraud
+function RiskBanner({ risk, onSafe }: { risk: EmailRisk; onSafe: () => void }) {
+  const high = risk.level === 'HIGH';
+  return (
+    <div style={{
+      border: `1px solid ${high ? '#ff4d4f' : '#faad14'}`, background: high ? '#fff1f0' : '#fffbe6',
+      borderRadius: 6, padding: '8px 12px', marginBottom: 10, fontSize: 13, lineHeight: 1.5,
+    }}>
+      <div style={{ fontWeight: 700, color: high ? '#a8071a' : '#874d00' }}>
+        {high ? '⚠ Parece fraude: não cliques nos links' : '⚠ Atenção aos links deste email'}
+      </div>
+      <ul style={{ margin: '4px 0 6px', paddingLeft: 18 }}>
+        {risk.reasons.map((r, i) => <li key={i}>{r}</li>)}
+      </ul>
+      <Button size="small" onClick={onSafe}>É seguro, retirar o aviso</Button>
+    </div>
+  );
+}
 
 // Plain-text emails: web and email addresses become clickable links (opened in a new tab)
 function linkify(text: string) {
@@ -13,15 +32,21 @@ function linkify(text: string) {
     const href = url.includes('://') ? url : url.includes('@') ? `mailto:${url}` : `https://${url}`;
     return (
       <span key={i}>
-        <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: '#1677ff' }}>{url}</a>{tail}
+        <a href={href} title={href} target="_blank" rel="noopener noreferrer" style={{ color: '#1677ff' }}>{url}</a>{tail}
       </span>
     );
   });
 }
 
-export default function EmailBody({ emailId, fallbackPreview }: { emailId: string; fallbackPreview?: string | null }) {
+export default function EmailBody({ emailId, fallbackPreview, onRisk }: {
+  emailId: string; fallbackPreview?: string | null;
+  /** Result of the phishing check of this email (so the list can show or drop its warning) */
+  onRisk?: (emailId: string, level: string, reasons: string[]) => void;
+}) {
   const [loading, setLoading] = useState(true);
-  const [body, setBody] = useState<{ contentType: 'html' | 'text'; content: string } | null>(null);
+  const [body, setBody] = useState<{ contentType: 'html' | 'text'; content: string; risk?: EmailRisk | null } | null>(null);
+  const onRiskRef = useRef(onRisk);
+  onRiskRef.current = onRisk;
   const [err, setErr] = useState<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
@@ -29,7 +54,7 @@ export default function EmailBody({ emailId, fallbackPreview }: { emailId: strin
     let cancelled = false;
     setLoading(true); setBody(null); setErr(null);
     getEmailBody(emailId)
-      .then((b) => { if (!cancelled) setBody(b); })
+      .then((b) => { if (!cancelled) { setBody(b); if (b.risk) onRiskRef.current?.(emailId, b.risk.level, b.risk.reasons); } })
       .catch((e) => { if (!cancelled) setErr(e?.response?.data?.error || e.message); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -56,6 +81,11 @@ export default function EmailBody({ emailId, fallbackPreview }: { emailId: strin
       try {
         const h = iframe.contentDocument?.body?.scrollHeight;
         if (h) iframe.style.height = h + 20 + 'px';
+        // Hovering a link shows where it really goes
+        iframe.contentDocument?.querySelectorAll('a[href]').forEach((a) => {
+          const href = a.getAttribute('href') || '';
+          if (/^https?:/i.test(href)) a.setAttribute('title', href);
+        });
       } catch { /* cross-origin — skip */ }
     };
     iframe.onload = resize;
@@ -74,15 +104,35 @@ export default function EmailBody({ emailId, fallbackPreview }: { emailId: strin
   }
   if (!body) return null;
 
+  const risk = body.risk && (body.risk.level === 'HIGH' || body.risk.level === 'MEDIUM') ? body.risk : null;
+  const markSafe = async () => {
+    try {
+      await setEmailRisk(emailId, true);
+      setBody((b) => (b ? { ...b, risk: null } : b));
+      onRiskRef.current?.(emailId, 'SAFE', []);
+    } catch (e: any) {
+      message.error(e?.response?.data?.error || 'Não ficou guardado');
+    }
+  };
+  const banner = risk ? <RiskBanner risk={risk} onSafe={markSafe} /> : null;
+
   if (body.contentType === 'html') {
     return (
-      <iframe
-        ref={iframeRef}
-        sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-        style={{ width: '100%', border: 'none', background: '#fff' }}
-        title="Email body"
-      />
+      <>
+        {banner}
+        <iframe
+          ref={iframeRef}
+          sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+          style={{ width: '100%', border: 'none', background: '#fff' }}
+          title="Email body"
+        />
+      </>
     );
   }
-  return <div style={{ fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{linkify(body.content)}</div>;
+  return (
+    <>
+      {banner}
+      <div style={{ fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{linkify(body.content)}</div>
+    </>
+  );
 }

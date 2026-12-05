@@ -6,6 +6,7 @@ import { deleteEmail as mailDeleteEmail, moveEmailToInbox as mailMoveToInbox, mo
 import { getValidToken, fetchMessageBody } from '../services/graphService';
 import { fetchImapMessageBody, parseExternalId } from '../services/imapService';
 import { resolveFolderId, resolveFolderIdForAccounts } from '../services/folderResolver';
+import { fetchBody, checkAndStore } from '../services/riskScan';
 import { startSyncJob } from '../services/syncJob';
 import { learnFromAction } from '../services/ruleEngine';
 import { classifyJunkEmails, recordOverride, TriageActionType, TriageClassification } from '../services/triageService';
@@ -75,7 +76,11 @@ router.get('/', async (req: Request, res: Response) => {
       const ids = (await prisma.emailAccount.findMany({ select: { id: true } })).map((a) => a.id);
       const junk = await resolveFolderIdForAccounts(ids, 'junkemail');
       const pairs = [...junk.entries()].map(([accountId, folder]) => ({ accountId, folder }));
-      where.AND = [{ OR: pairs.length > 0 ? pairs : [{ id: '__none__' }] }];
+      // ...plus the inbox mail whose links look like fraud (high risk), for the user to decide
+      const inbox = await resolveFolderIdForAccounts(ids, 'inbox');
+      const risky = [...inbox.entries()].map(([accountId, folder]) => ({ accountId, folder, riskLevel: 'HIGH' }));
+      const any = [...pairs, ...risky];
+      where.AND = [{ OR: any.length > 0 ? any : [{ id: '__none__' }] }];
     }
 
     if (search && typeof search === 'string') {
@@ -351,23 +356,33 @@ router.get('/:id/body', async (req: Request, res: Response) => {
     const email = await prisma.email.findUnique({ where: { id }, include: { account: true } });
     if (!email) { res.status(404).json({ error: 'Email not found' }); return; }
 
-    if (email.account.provider === 'MICROSOFT') {
-      const token = await getValidToken(email.accountId);
-      const body = await fetchMessageBody(token, email.externalId);
-      res.json(body);
-      return;
-    }
-    if (email.account.provider === 'IMAP') {
-      const parsed = parseExternalId(email.externalId);
-      if (!parsed) { res.status(400).json({ error: 'Invalid IMAP externalId' }); return; }
-      const body = await fetchImapMessageBody(email.accountId, parsed.folder, parsed.uid);
-      res.json(body);
+    if (email.account.provider === 'MICROSOFT' || email.account.provider === 'IMAP') {
+      const body = await fetchBody(email);
+      // Phishing check on what was just read (kept on the email, shown above the body)
+      const risk = await checkAndStore(email, body).catch(() => null);
+      res.json({ ...body, risk });
       return;
     }
     res.status(400).json({ error: 'Unsupported provider' });
   } catch (e: any) {
     console.error('Error fetching email body:', e);
     res.status(500).json({ error: e?.message || 'Failed to fetch body' });
+  }
+});
+
+// POST /api/emails/:id/risk - the user's verdict on a phishing warning: { safe: true } clears it
+// (and it is not raised again for this email); { safe: false } lets it be analysed again
+router.post('/:id/risk', async (req: Request, res: Response) => {
+  try {
+    const safe = req.body?.safe !== false;
+    const email = await prisma.email.update({
+      where: { id: req.params.id as string },
+      data: safe ? { riskLevel: 'SAFE' } : { riskLevel: null, riskCheckedAt: null },
+      select: { id: true, riskLevel: true },
+    });
+    res.json(email);
+  } catch (e: any) {
+    res.status(404).json({ error: 'Email not found' });
   }
 });
 

@@ -460,9 +460,16 @@ export async function deleteArchiveRule(id: string): Promise<void> {
   await api.delete(`/api/archive/rules/${id}`);
 }
 
-export async function getEmailBody(emailId: string): Promise<{ contentType: 'html' | 'text'; content: string }> {
+export interface EmailRisk { level: string; reasons: string[] }
+
+export async function getEmailBody(emailId: string): Promise<{ contentType: 'html' | 'text'; content: string; risk?: EmailRisk | null }> {
   const { data } = await api.get(`/api/emails/${emailId}/body`);
   return data;
+}
+
+/** The user's verdict on a phishing warning: safe = true clears it for this email */
+export async function setEmailRisk(emailId: string, safe: boolean): Promise<void> {
+  await api.post(`/api/emails/${emailId}/risk`, { safe });
 }
 
 export async function getEmailAttachments(emailId: string): Promise<MailAttachment[]> {

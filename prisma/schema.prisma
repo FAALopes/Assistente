@@ -135,12 +135,16 @@ model Email {
   triageReason   String?
   triageConfidence Int?
   triageClassifiedAt DateTime?
+  riskLevel      String?       // phishing check: NONE | MEDIUM | HIGH | SAFE (the user said it is fine)
+  riskReasons    Json?
+  riskCheckedAt  DateTime?
   createdAt      DateTime      @default(now())
 
   @@index([accountId])
   @@index([category])
   @@index([receivedAt])
   @@index([folder])
+  @@index([riskLevel])
   @@map("emails")
 }
 

@@ -10,6 +10,7 @@ import {
   FolderAddOutlined,
   FolderOpenOutlined,
   RobotOutlined,
+  WarningFilled,
 } from '@ant-design/icons';
 import ClaudeModal from './ClaudeModal';
 import { matchEmailAction, updateCategory, applyArchiveRulesToEmail, moveEmailToFolder, forgetRecentFolder } from '../api';
@@ -350,6 +351,16 @@ function EmailList({
         const suggestion = suggestionMap.get(record.id);
         return (
           <Space>
+            {(record.riskLevel === 'HIGH' || record.riskLevel === 'MEDIUM') && (
+              <Tooltip title={
+                <div>
+                  <div style={{ fontWeight: 600 }}>{record.riskLevel === 'HIGH' ? 'Parece fraude' : 'Atenção aos links'}</div>
+                  {(record.riskReasons || []).map((r, i) => <div key={i}>• {r}</div>)}
+                </div>
+              }>
+                <WarningFilled style={{ color: record.riskLevel === 'HIGH' ? '#ff4d4f' : '#faad14' }} />
+              </Tooltip>
+            )}
             <span style={{ fontWeight: record.isRead ? 400 : 700, color: record.isRead ? '#737373' : '#000' }}>
               {subject || '(sem assunto)'}
             </span>

@@ -130,6 +130,11 @@ function App() {
     if (leaves) setTotal((t) => Math.max(0, t - 1));
   }, [filters.agora, filters.inboxes, filters.tratar, filters.category]);
 
+  // The phishing check of an email came back (or the user cleared it): keep the list in step
+  const handleRisk = useCallback((id: string, level: string, reasons: string[]) => {
+    setEmails((list) => list.map((e) => (e.id === id && e.riskLevel !== level ? { ...e, riskLevel: level, riskReasons: reasons } : e)));
+  }, []);
+
   const fetchSuggestions = useCallback(async () => {
     try {
       const data = await getSuggestions();
@@ -428,7 +433,7 @@ function App() {
                     <SaveAttachmentsSection key={previewEmail.id} email={previewEmail} />
                   )}
                   <div style={{ borderTop: '1px solid #f0f0f0', paddingTop: 10 }}>
-                    <EmailBody emailId={previewEmail.id} fallbackPreview={previewEmail.bodyPreview} />
+                    <EmailBody emailId={previewEmail.id} fallbackPreview={previewEmail.bodyPreview} onRisk={handleRisk} />
                   </div>
                 </>
   ) : null;

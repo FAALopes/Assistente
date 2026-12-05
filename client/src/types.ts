@@ -55,6 +55,9 @@ export interface Email {
   hasAttachments: boolean;
   category: EmailCategory;
   categorySetAt: string | null;
+  /** Phishing check: NONE | MEDIUM | HIGH | SAFE (the user said it is fine); null = not analysed yet */
+  riskLevel?: string | null;
+  riskReasons?: string[] | null;
   createdAt: string;
   account?: {
     id: string;

@@ -1,3 +1,4 @@
+import { scanNewInboxRisk } from './riskScan';
 import { prisma } from '../index';
 import {
   getValidToken,
@@ -496,6 +497,7 @@ export async function startSyncJob(accountIds?: string[]): Promise<string> {
         errors: state.errors.length > 0 ? state.errors.slice(0, 50) : null,
       });
       console.log(`[SyncJob ${job.id}] ${state.cancelled ? 'cancelled' : 'done'}: ${state.emailsSynced} synced, ${state.emailsRemoved} removed, ${state.errors.length} errors`);
+      void scanNewInboxRisk(); // phishing check of the new inbox mail, in the background
     } catch (e: any) {
       console.error(`[SyncJob ${job.id}] fatal:`, e);
       await updateJob(job.id, {
