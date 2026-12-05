@@ -51,6 +51,12 @@ const SHORTENERS = new Set(['bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 
 const BAD_TLDS = new Set(['zip', 'top', 'xyz', 'click', 'cfd', 'icu', 'buzz', 'rest', 'sbs', 'tk', 'ml', 'gq', 'cf', 'ga', 'quest', 'mov', 'cyou', 'monster']);
 // Mailing platforms whose tracking links legitimately differ from the address shown
 const TRACKERS = ['list-manage.com', 'mailchimp.com', 'mailchi.mp', 'sendgrid.net', 'hubspotlinks.com', 'hubspotemail.net', 'hs-sites.com', 'hubspot.com', 'mailjet.com', 'mjt.lu', 'sendinblue.com', 'brevo.com', 'sibforms.com', 'klclick.com', 'klaviyomail.com', 'createsend.com', 'mandrillapp.com', 'amazonses.com', 'awstrack.me', 'urldefense.com', 'proofpoint.com', 'e-goi.com', 'egoiapp.com', 'exct.net', 'salesforce.com', 'pardot.com', 'mailerlite.com', 'mlsend.com', 'activehosted.com', 'acemlna.com', 'sparkpostmail.com', 'mailgun.org', 'customeriomail.com', 'substack.com', 'google.com', 'cmail19.com', 'cmail20.com', 'rs6.net', 'constantcontact.com', 'getresponse.com', 'emltrk.com', 'beehiiv.com', 'intercom-mail.com', 'zendesk.com', 'freshdesk.com', 'pipedrive.email', 'pipedrive.com'];
+// Sending services and free hosting that anyone can use in minutes without a domain of their own
+const THROWAWAY_SENDERS = ['azurecomm.net', 'amazonses.com', 'sendgrid.net', 'mailgun.org', 'firebaseapp.com', 'web.app', 'herokuapp.com', 'vercel.app', 'netlify.app', 'pages.dev', 'workers.dev'];
+const FREE_HOSTING = ['web.app', 'firebaseapp.com', 'pages.dev', 'workers.dev', 'vercel.app', 'netlify.app', 'herokuapp.com', 'r2.dev', 'weebly.com', 'wixsite.com', 'blogspot.com', 'godaddysites.com', 'glitch.me', 'replit.app', 'webflow.io', 'framer.app', 'azurewebsites.net', 'web.core.windows.net', 'blob.core.windows.net', 'storage.googleapis.com', 'cloudfront.net', 'ngrok.io', 'ngrok-free.app', 'trycloudflare.com'];
+const RANDOM_HOST = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}|[0-9a-f]{20,}/i;
+const PARCEL = /(pacote|encomenda|rastreio|rastreamento|remessa|postagem|objeto postal|entrega pendente|tracking|parcel|shipment|package|alf[aâ]ndega)/i;
+const CARRIERS = ['ctt.pt', 'cttexpresso.pt', 'dhl.com', 'dhl.pt', 'dhl.de', 'dpd.pt', 'dpd.com', 'ups.com', 'fedex.com', 'gls-group.eu', 'gls-portugal.pt', 'mrw.pt', 'mrw.es', 'nacex.pt', 'nacex.es', 'seur.com', 'seur.pt', 'chronopost.pt', 'vasp.pt', 'correos.es', 'correios.com.br', 'tnt.com', 'paack.co', 'amazon.es', 'amazon.com'];
 const COMMON_TLDS = new Set(['com', 'pt', 'net', 'org', 'eu', 'es', 'uk', 'br', 'de', 'fr', 'it', 'io', 'co', 'info', 'gov', 'edu', 'us', 'biz', 'app', 'me', 'nl', 'be', 'ch', 'za', 'ao', 'mz', 'cv', 'ie', 'lu', 'at', 'se', 'dk', 'pl', 'ca', 'au', 'online', 'site', 'store', 'shop', 'tech', 'dev', 'ai', 'cloud']);
 const TWO_LEVEL = /^(co|com|org|net|gov|edu|ac|gob|nom|ind|inf)$/;
 const URGENCY = /\b(confirm\w*|valid\w*|verifi\w*|verify|atualiz\w*|actualiz\w*|update your|pagar|pagamento|payment|regulariz\w*|suspens\w*|suspend\w*|bloque\w*|expir\w*|palavra-passe|password|iniciar sess\w*|log ?in|reembolso|refund|d[ií]vida|penhora|encomenda retida|taxa alfandeg\w*)\b/i;
@@ -172,6 +178,16 @@ export function analyseEmail(input: { from: string; subject?: string | null; con
     }
     const la = lookalike(senderHost);
     if (la) add(3, `O endereço do remetente (${senderHost}) ${la}`);
+    // Sent from a throwaway technical address instead of a company's own domain
+    const throwaway = within(senderHost, THROWAWAY_SENDERS);
+    const random = RANDOM_HOST.test(senderHost);
+    if (throwaway || random) {
+      add(throwaway && random ? 3 : 2, `Vem de um endereço técnico descartável (${random ? `…${senderBase}` : senderHost}), não do domínio de uma empresa`);
+    }
+    // Parcel story from someone who is not a carrier (only counts together with something else)
+    if (score > 0 && !within(senderHost, CARRIERS) && PARCEL.test(plain(`${subject} ${text}`))) {
+      add(1, 'Fala de uma encomenda ou entrega mas não vem de uma transportadora conhecida');
+    }
   }
 
   // 2) Where the links go
@@ -194,6 +210,7 @@ export function analyseEmail(input: { from: string; subject?: string | null; con
       const la = lookalike(l.host);
       if (la) add(3, `Um link aponta para ${l.host}, que ${la}`);
       else if (BAD_TLDS.has(l.host.split('.').pop() || '')) add(2, `Um link aponta para ${l.host}, um tipo de endereço muito usado em fraudes`);
+      else if (within(l.host, FREE_HOSTING) && senderBase && !within(l.host, [senderBase])) add(2, `Um link aponta para alojamento gratuito (${l.host}), muito usado em fraudes`);
     }
   }
 
