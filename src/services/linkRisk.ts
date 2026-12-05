@@ -18,7 +18,7 @@ const BRANDS: { name: string; kw: string[]; cs?: boolean; domains: string[] }[] 
   { name: 'Millennium bcp', kw: ['millennium', 'millenniumbcp'], domains: ['millenniumbcp.pt'] },
   { name: 'Caixa Geral de Depósitos', kw: ['caixa geral', 'caixadirecta', 'caixa directa', 'CGD'], domains: ['cgd.pt'] },
   { name: 'Novo Banco', kw: ['novo banco', 'novobanco'], domains: ['novobanco.pt'] },
-  { name: 'Santander', kw: ['santander'], domains: ['santander.pt', 'santander.com', 'santandertotta.pt', 'santanderconsumer.pt'] },
+  { name: 'Santander', kw: ['santander'], domains: ['santander.pt', 'santander.com', 'santandertotta.pt', 'santanderconsumer.pt', 'aegon-santander.pt', 'santander.es', 'santander.co.uk'] },
   { name: 'BPI', kw: ['BPI'], cs: true, domains: ['bancobpi.pt', 'bpi.pt', 'bpinet.pt'] },
   { name: 'Montepio', kw: ['montepio'], domains: ['montepio.pt', 'bancomontepio.pt', 'montepio.org'] },
   { name: 'Crédito Agrícola', kw: ['credito agricola'], domains: ['creditoagricola.pt'] },
@@ -51,6 +51,7 @@ const SHORTENERS = new Set(['bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 
 const BAD_TLDS = new Set(['zip', 'top', 'xyz', 'click', 'cfd', 'icu', 'buzz', 'rest', 'sbs', 'tk', 'ml', 'gq', 'cf', 'ga', 'quest', 'mov', 'cyou', 'monster']);
 // Mailing platforms whose tracking links legitimately differ from the address shown
 const TRACKERS = ['list-manage.com', 'mailchimp.com', 'mailchi.mp', 'sendgrid.net', 'hubspotlinks.com', 'hubspotemail.net', 'hs-sites.com', 'hubspot.com', 'mailjet.com', 'mjt.lu', 'sendinblue.com', 'brevo.com', 'sibforms.com', 'klclick.com', 'klaviyomail.com', 'createsend.com', 'mandrillapp.com', 'amazonses.com', 'awstrack.me', 'urldefense.com', 'proofpoint.com', 'e-goi.com', 'egoiapp.com', 'exct.net', 'salesforce.com', 'pardot.com', 'mailerlite.com', 'mlsend.com', 'activehosted.com', 'acemlna.com', 'sparkpostmail.com', 'mailgun.org', 'customeriomail.com', 'substack.com', 'google.com', 'cmail19.com', 'cmail20.com', 'rs6.net', 'constantcontact.com', 'getresponse.com', 'emltrk.com', 'beehiiv.com', 'intercom-mail.com', 'zendesk.com', 'freshdesk.com'];
+const COMMON_TLDS = new Set(['com', 'pt', 'net', 'org', 'eu', 'es', 'uk', 'br', 'de', 'fr', 'it', 'io', 'co', 'info', 'gov', 'edu', 'us', 'biz', 'app', 'me', 'nl', 'be', 'ch', 'za', 'ao', 'mz', 'cv', 'ie', 'lu', 'at', 'se', 'dk', 'pl', 'ca', 'au', 'online', 'site', 'store', 'shop', 'tech', 'dev', 'ai', 'cloud']);
 const TWO_LEVEL = /^(co|com|org|net|gov|edu|ac|gob|nom|ind|inf)$/;
 const URGENCY = /\b(confirm\w*|valid\w*|verifi\w*|verify|atualiz\w*|actualiz\w*|update your|pagar|pagamento|payment|regulariz\w*|suspens\w*|suspend\w*|bloque\w*|expir\w*|palavra-passe|password|iniciar sess\w*|log ?in|reembolso|refund|d[ií]vida|penhora|encomenda retida|taxa alfandeg\w*)\b/i;
 
@@ -108,8 +109,13 @@ function linksOf(content: string, isHtml: boolean): Link[] {
 
 /** Domain written in the visible text of a link ("www.banco.pt", "https://banco.pt/login"), if any */
 function shownDomain(text: string): string | null {
-  const m = text.trim().match(/^(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/:?#]\S*)?$/i);
-  return m ? m[1].toLowerCase() : null;
+  const m = text.trim().match(/^(https?:\/\/)?((?:[a-z0-9-]+\.)+([a-z]{2,}))(?:[/:?#]\S*)?$/i);
+  if (!m) return null;
+  // Without "http://" or "www." it must end like a web address: file names ("mapa.xlsx") and
+  // pieces of names ("joao.silva") are not addresses
+  const host = m[2].toLowerCase();
+  if (!m[1] && !host.startsWith('www.') && !COMMON_TLDS.has(m[3].toLowerCase())) return null;
+  return host;
 }
 
 /** Looks like a known brand's domain without being it ("paypa1.com", "epal-fatura.com", "paypal.login-x.com") */
@@ -191,8 +197,9 @@ export function analyseEmail(input: { from: string; subject?: string | null; con
     }
   }
 
-  // 3) Asks for an action through a link (only counts together with something else)
-  if (links.length > 0 && score > 0 && URGENCY.test(plain(`${subject} ${text}`))) {
+  // 3) Asks for an action through a link: makes a real sign worse, never raises a warning from a
+  // weak one (a shortened map link in a signature, a brand named in the subject of a reply)
+  if (links.length > 0 && score >= 2 && URGENCY.test(plain(`${subject} ${text}`))) {
     add(1, 'Pede uma ação (confirmar, validar, pagar ou entrar) através de um link');
   }
 
