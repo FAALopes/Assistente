@@ -29,7 +29,7 @@ const BRANDS: { name: string; kw: string[]; cs?: boolean; domains: string[] }[] 
   { name: 'Vodafone', kw: ['vodafone'], domains: ['vodafone.pt', 'vodafone.com'] },
   { name: 'Via Verde', kw: ['via verde', 'viaverde'], domains: ['viaverde.pt'] },
   { name: 'PayPal', kw: ['paypal'], domains: ['paypal.com', 'paypal.pt'] },
-  { name: 'Microsoft', kw: ['microsoft', 'office 365', 'office365', 'onedrive', 'sharepoint'], domains: ['microsoft.com', 'office.com', 'office365.com', 'outlook.com', 'live.com', 'microsoftonline.com', 'onmicrosoft.com', 'sharepointonline.com', 'sharepoint.com', 'linkedin.com', 'github.com', 'azure.com', 'msn.com', 'xbox.com', 'skype.com', 'teams.mail.microsoft'] },
+  { name: 'Microsoft', kw: ['microsoft', 'office 365', 'office365', 'onedrive', 'sharepoint'], domains: ['microsoft.com', 'office.com', 'office365.com', 'outlook.com', 'live.com', 'microsoftonline.com', 'onmicrosoft.com', 'sharepointonline.com', 'sharepoint.com', 'linkedin.com', 'github.com', 'azure.com', 'msn.com', 'xbox.com', 'skype.com', 'microsoft', 'windows.net', 'office.net', 'aka.ms'] },
   { name: 'Apple', kw: ['apple', 'icloud'], domains: ['apple.com', 'icloud.com'] },
   { name: 'Amazon', kw: ['amazon'], domains: ['amazon.com', 'amazon.es', 'amazon.co.uk', 'amazon.de', 'amazon.fr', 'amazon.it', 'amazonaws.com', 'amazon.com.br', 'audible.com', 'primevideo.com'] },
   { name: 'Netflix', kw: ['netflix'], domains: ['netflix.com'] },
@@ -123,8 +123,9 @@ function lookalike(host: string): string | null {
     // Only the brand's main address is compared (the others include everyday words like "live" or "office")
     const label = b.domains[0].split('.')[0];
     if (label.length < 4) continue;
-    const labels = host.split('.');
-    const nl = norm.split('.');
+    // The ending is left out: ".microsoft", ".apple", ".amazon" are endings owned by the brands themselves
+    const labels = host.split('.').slice(0, -1);
+    const nl = norm.split('.').slice(0, -1);
     if (nl.some((l, i) => l === label && labels[i] !== label)) return `imita o endereço de ${b.name}`;
     if (labels.some((l) => l === label || l.startsWith(`${label}-`) || l.endsWith(`-${label}`) || l.includes(`-${label}-`))) return `usa o nome ${b.name} mas não é o endereço oficial`;
   }
