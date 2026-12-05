@@ -4,14 +4,12 @@ import { fetchImapMessageBody, parseExternalId } from './imapService';
 import { resolveFolderIdForAccounts } from './folderResolver';
 import { analyseEmail, RiskResult } from './linkRisk';
 
-// Phishing check of the emails (see linkRisk.ts). New inbox mail is checked after each sync;
-// any other email is checked the first time it is opened.
+// Phishing check of the emails (see linkRisk.ts). The mail in the inbox and junk folders is checked
+// after each sync (a batch at a time, newest first); any other email is checked when it is opened.
 
 export type MailBody = { contentType: 'html' | 'text'; content: string };
 
-// Mail received before the feature existed is not scanned in bulk (only when opened)
-const SCAN_SINCE = new Date('2026-12-04T00:00:00Z');
-const SCAN_BATCH = 40;
+const SCAN_BATCH = 150;
 
 export async function fetchBody(email: { accountId: string; externalId: string; account: { provider: string } }): Promise<MailBody> {
   if (email.account.provider === 'MICROSOFT') {
@@ -42,17 +40,18 @@ export async function checkAndStore(
 
 let scanning = false;
 
-/** Checks the new inbox mail that was not looked at yet. Called at the end of each sync. */
+/** Checks the inbox and junk mail that was not looked at yet. Called at the end of each sync. */
 export async function scanNewInboxRisk(): Promise<void> {
   if (scanning) return;
   scanning = true;
   try {
     const ids = (await prisma.emailAccount.findMany({ select: { id: true } })).map((a) => a.id);
     const inbox = await resolveFolderIdForAccounts(ids, 'inbox');
-    const pairs = [...inbox.entries()].map(([accountId, folder]) => ({ accountId, folder }));
+    const junk = await resolveFolderIdForAccounts(ids, 'junkemail');
+    const pairs = [...inbox.entries(), ...junk.entries()].map(([accountId, folder]) => ({ accountId, folder }));
     if (pairs.length === 0) return;
     const todo = await prisma.email.findMany({
-      where: { riskCheckedAt: null, receivedAt: { gte: SCAN_SINCE }, OR: pairs },
+      where: { riskCheckedAt: null, OR: pairs },
       orderBy: { receivedAt: 'desc' },
       take: SCAN_BATCH,
       include: { account: { select: { provider: true } } },
