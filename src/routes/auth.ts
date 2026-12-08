@@ -379,7 +379,25 @@ router.post('/accounts/imap', async (req: Request, res: Response) => {
       where: { email: { equals: String(email), mode: 'insensitive' } },
     });
     if (existing) {
-      res.status(409).json({ error: 'Conta com esse email ja existe' });
+      // Same address already connected through Microsoft but with an empty mailbox (the mail lives on
+      // another server): switch that account to IMAP in place, keeping its name, colour and position.
+      const mails = existing.provider === 'MICROSOFT' ? await prisma.email.count({ where: { accountId: existing.id } }) : -1;
+      if (mails !== 0) {
+        res.status(409).json({ error: 'Já existe uma conta com esse email. Remove-a primeiro em Contas, ou usa outro email.' });
+        return;
+      }
+      await prisma.mailFolder.deleteMany({ where: { accountId: existing.id } });
+      const switched = await prisma.emailAccount.update({
+        where: { id: existing.id },
+        data: {
+          provider: 'IMAP', accessToken: '', refreshToken: null, tokenExpiry: null, userId: null, globalDeltaLink: null,
+          ...(displayName ? { displayName: String(displayName) } : {}),
+          imapHost: String(host), imapPort: Number(port), imapUser: String(user),
+          imapPasswordEnc: encryptSecret(String(password)), imapTls: tls !== false,
+        },
+        select: { id: true, email: true, displayName: true, color: true, provider: true, createdAt: true },
+      });
+      res.json({ ...switched, folders: test.folders });
       return;
     }
 
