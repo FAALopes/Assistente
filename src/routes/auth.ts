@@ -190,7 +190,8 @@ router.get('/microsoft/callback', async (req: Request, res: Response) => {
           accessToken,
           refreshToken,
           tokenExpiry: expiresOn || null,
-          displayName: profile.displayName,
+          // The name is the user's (renamed in the app): signing in again must not overwrite it
+          ...(existingAccount.displayName ? {} : { displayName: profile.displayName }),
           userId: account?.homeAccountId || null,
         },
       });
