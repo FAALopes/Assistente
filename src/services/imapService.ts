@@ -567,7 +567,7 @@ export async function sendImapComposed(
     new MailComposer(mail).compile().build((err: any, msg: Buffer) => (err ? reject(err) : resolve(msg))));
 
   const gmail = /gmail\.com$|googlemail\.com$/i.test(acc.imapHost);
-  const host = acc.smtpHost || (gmail ? 'smtp.gmail.com' : acc.imapHost.replace(/^imap\./i, 'smtp.'));
+  const host = acc.smtpHost || (gmail ? 'smtp.gmail.com' : acc.imapHost.replace(/^imap\d*\./i, 'smtp.'));
   const pass = decryptSecret(acc.imapPasswordEnc);
   const ports = acc.smtpPort ? [acc.smtpPort] : [465, 587];
   let lastErr: any = null;

@@ -120,10 +120,10 @@ function AddImapModal({ open, onClose, onCreated, presetHost, presetPort, preset
           </Form.Item>
         </Space.Compact>
         <Form.Item label="Utilizador" name="user" rules={[{ required: true }]} help="Normalmente o email completo">
-          <Input placeholder="fernando.lopes@cdfeirense.pt" />
+          <Input autoComplete="off" data-lpignore="true" />
         </Form.Item>
         <Form.Item label="Password" name="password" rules={[{ required: true }]} help={passwordHelp}>
-          <Input.Password />
+          <Input.Password autoComplete="new-password" />
         </Form.Item>
 
         {testResult && (
