@@ -15,6 +15,7 @@ import {
   AppstoreOutlined,
   KeyOutlined,
   LogoutOutlined,
+  MenuOutlined,
   TagsOutlined,
 } from '@ant-design/icons';
 import AccountList from './components/AccountList';
@@ -82,7 +83,14 @@ function App() {
   const [popupOpen, setPopupOpen] = useState(false); // open email shown in a maximised window (double click)
   const [syncAuto, setSyncAuto] = useState(false);
   const [composeMode, setComposeMode] = useState<ComposeMode | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
+  // Phone: one panel at a time (list, or the open email), accounts in a slide-in menu
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const [collapsed, setCollapsed] = useState(() => window.innerWidth < 768);
 
   // Flatten folders for EmailList (unique by id)
   const allFolders = Object.values(foldersByAccount).flat()
@@ -445,8 +453,11 @@ function App() {
         collapsible
         collapsed={collapsed}
         onCollapse={setCollapsed}
+        {...(isMobile ? { collapsedWidth: 0, trigger: null } : {})}
         theme="light"
         style={{
+          zIndex: isMobile ? 1000 : undefined,
+          boxShadow: isMobile && !collapsed ? '4px 0 16px rgba(0,0,0,0.2)' : undefined,
           borderRight: '1px solid #f0f0f0',
           overflow: 'auto',
           height: '100vh',
@@ -477,7 +488,7 @@ function App() {
               handleFilterChange({ account: accountId, inboxes: undefined, spam: undefined, agora: undefined, tratar: undefined })
             }
             onSelectFolder={(folder) =>
-              handleFilterChange({ folder, inboxes: undefined, spam: undefined, agora: undefined, tratar: undefined })
+              { handleFilterChange({ folder, inboxes: undefined, spam: undefined, agora: undefined, tratar: undefined }); if (isMobile) setCollapsed(true); }
             }
             onAccountUpdated={fetchAccounts}
             onSyncAccount={handleSync}
@@ -485,14 +496,15 @@ function App() {
         )}
       </Sider>
 
-      <Layout style={{ marginLeft: collapsed ? 80 : 280, transition: 'all 0.2s' }}>
+      <Layout style={{ marginLeft: isMobile ? 0 : collapsed ? 80 : 280, transition: 'all 0.2s', minWidth: 0 }}>
         <Header
           style={{
             background: '#fff',
-            padding: '0 24px',
+            padding: isMobile ? '0 8px' : '0 24px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            ...(isMobile ? { overflowX: 'auto' as const, gap: 8 } : {}),
             borderBottom: '1px solid #f0f0f0',
             position: 'sticky',
             top: 0,
@@ -500,6 +512,9 @@ function App() {
           }}
         >
           <Space size={0}>
+            {isMobile && (
+              <Button type="text" icon={<MenuOutlined />} title="Contas e pastas" onClick={() => setCollapsed((c) => !c)} />
+            )}
             <Tooltip title="Por ler e ainda sem prioridade, na caixa de entrada de todas as caixas">
               <Button
                 type={tab === 'mail' && filters.agora ? 'primary' : 'text'}
@@ -638,7 +653,10 @@ function App() {
           </Space>
         </Header>
 
-        <Content style={{ padding: tab === 'archive' ? 0 : '16px 24px', background: '#f5f5f5' }}>
+        <Content
+          style={{ padding: tab === 'archive' ? 0 : isMobile ? 8 : '16px 24px', background: '#f5f5f5' }}
+          onClick={() => { if (isMobile && !collapsed) setCollapsed(true); }}
+        >
           {tab === 'archive' ? <Archive /> : (
           <>
 
@@ -663,7 +681,7 @@ function App() {
           )}
 
           <div style={{ display: 'flex', gap: 16 }}>
-            <div style={{ flex: 2, minWidth: 0 }}>
+            <div style={{ flex: 2, minWidth: 0, display: isMobile && previewEmail ? 'none' : undefined }}>
               <Spin spinning={loading}>
                 <EmailList
                   emails={emails}
@@ -683,6 +701,7 @@ function App() {
                   onCategoryLocal={handleCategoryLocal}
                   onManageCategories={() => setCategoriesOpen(true)}
                   foldersByAccount={foldersByAccount}
+                  compact={isMobile}
                   onMoved={() => {
                     fetchEmails();
                     fetchFolders();
@@ -691,14 +710,15 @@ function App() {
               </Spin>
             </div>
             <div style={{
+              display: isMobile && !previewEmail ? 'none' : undefined,
               flex: 1,
-              minWidth: 320,
+              minWidth: isMobile ? 0 : 320,
               background: '#fff',
               borderRadius: 8,
               padding: previewEmail ? 14 : 16,
               border: '1px solid #f0f0f0',
               overflow: 'auto',
-              maxHeight: 'calc(100vh - 140px)',
+              maxHeight: isMobile ? 'calc(100vh - 80px)' : 'calc(100vh - 140px)',
               position: 'sticky',
               top: 80,
             }}>

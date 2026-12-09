@@ -48,6 +48,8 @@ interface EmailListProps {
   onManageCategories?: () => void;
   foldersByAccount?: FoldersByAccount;
   onMoved?: () => void;
+  /** Phone: only sender, subject and date, no sideways scroll */
+  compact?: boolean;
 }
 
 function EmailList({
@@ -69,6 +71,7 @@ function EmailList({
   onManageCategories,
   foldersByAccount,
   onMoved,
+  compact,
 }: EmailListProps) {
   const categories = useCategories();
   const suggestionMap = new Map(
@@ -290,7 +293,7 @@ function EmailList({
         ? (foldersByAccount?.[filters.account] || []).find((f) => f.id === filters.folder)
         : Object.values(foldersByAccount || {}).flat().find((f) => f.id === filters.folder)) || null
     : null;
-  const columns: ColumnsType<Email> = [
+  const allColumns: ColumnsType<Email> = [
     // AGORA mixes every mailbox, so each row says which one it belongs to
     ...(filters.inboxes || filters.spam || filters.agora || filters.tratar ? [{
       title: 'Caixa',
@@ -455,6 +458,9 @@ function EmailList({
     },
     actionsColumn,
   ];
+  const columns: ColumnsType<Email> = !compact ? allColumns : allColumns
+    .filter((c) => ['from', 'subject', 'receivedAt'].includes(c.key as string))
+    .map((c) => (c.key === 'from' ? { ...c, width: 100 } : c.key === 'receivedAt' ? { ...c, width: 92 } : c));
 
   const categoryOptions = categories.map((cat) => ({
     value: cat.key,
@@ -494,6 +500,7 @@ function EmailList({
           }
           value={filters.search}
         />
+        {!compact && (<>
         <Select
           placeholder="Conta"
           allowClear
@@ -518,6 +525,7 @@ function EmailList({
           value={filters.category}
           onChange={(val) => onFilterChange({ category: val })}
         />
+        </>)}
         {(() => {
           // View indicator: name of the view + coloured balls with the totals
           const name = openFolder ? openFolder.label
@@ -552,7 +560,7 @@ function EmailList({
         columns={columns}
         rowKey="id"
         size="small"
-        rowSelection={{
+        rowSelection={compact ? undefined : {
           columnWidth: 36,
           selectedRowKeys: selectedIds,
           onChange: (keys) => onSelectionChange(keys as string[]),
@@ -596,7 +604,7 @@ function EmailList({
         virtual
         // Fixed columns add up to ~570 px; x keeps at least ~300 px for the subject
         // (below that the table scrolls sideways instead of crushing it)
-        scroll={{ y: tableHeight, x: 870 }}
+        scroll={compact ? { y: tableHeight } : { y: tableHeight, x: 870 }}
         style={{
           background: '#fff',
           borderRadius: '0 0 8px 8px',
