@@ -392,6 +392,8 @@ function EmailList({
           value={category}
           style={{ width: '100%' }}
           popupMatchSelectWidth={false}
+          listHeight={520}
+          virtual={false}
           onClick={(e) => e.stopPropagation()}
           onChange={(val) => handleCategoryChange(record.id, val as EmailCategory)}
           options={categories.map((cat) => ({

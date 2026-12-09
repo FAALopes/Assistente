@@ -14,6 +14,8 @@ function cleanColor(color: unknown): string | null | undefined {
 }
 
 // GET /api/categories - all categories in display order, with email counts
+const UNUSED_BUILTINS = new Set(['INBOX', 'DELETE', 'SAVE_LATER', 'SAVE_ONEDRIVE']);
+
 router.get('/', async (_req: Request, res: Response) => {
   try {
     const [cats, counts] = await Promise.all([
@@ -21,7 +23,10 @@ router.get('/', async (_req: Request, res: Response) => {
       prisma.email.groupBy({ by: ['category'], _count: { id: true } }),
     ]);
     const countMap = new Map(counts.map((c) => [c.category, c._count.id]));
-    res.json(cats.map((c) => ({ ...c, emailCount: countMap.get(c.key) || 0 })));
+    // Built-ins the user does not use stay out of the lists while no email has them
+    res.json(cats
+      .map((c) => ({ ...c, emailCount: countMap.get(c.key) || 0 }))
+      .filter((c) => !(UNUSED_BUILTINS.has(c.key) && c.emailCount === 0)));
   } catch (error: any) {
     console.error('Error listing categories:', error);
     res.status(500).json({ error: 'Failed to list categories' });
