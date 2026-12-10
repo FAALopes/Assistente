@@ -193,6 +193,10 @@ export async function createRule(
   return data;
 }
 
+export async function setRuleStatus(id: string, status: 'ACTIVE' | 'REJECTED'): Promise<void> {
+  await api.patch(`/api/rules/${id}`, { status });
+}
+
 export async function deleteRule(id: string): Promise<void> {
   await api.delete(`/api/rules/${id}`);
 }
@@ -252,7 +256,7 @@ export async function getRecentApplications(): Promise<RecentApplicationsResult>
   return data;
 }
 
-export async function revertApplication(id: string): Promise<{ unreadFailed?: boolean }> {
+export async function revertApplication(id: string): Promise<{ unreadFailed?: boolean; moveFailed?: boolean }> {
   const { data } = await api.post(`/api/rules/applications/${id}/revert`);
   return data || {};
 }
@@ -596,6 +600,6 @@ export async function deleteSenderLogin(id: string): Promise<void> {
   await api.delete(`/api/sender-logins/${id}`);
 }
 
-export async function markEmailRead(id: string): Promise<void> {
-  await api.post(`/api/emails/${id}/read`);
+export async function markEmailRead(id: string, manual = false): Promise<void> {
+  await api.post(`/api/emails/${id}/read`, manual ? { manual: true } : {});
 }

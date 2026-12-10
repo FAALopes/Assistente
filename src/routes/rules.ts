@@ -5,7 +5,7 @@ type EmailCategory = string;
 import { prisma } from '../index';
 import { applySuggestions, ruleCategory } from '../services/ruleEngine';
 import { isValidCategory, UNCATEGORIZED } from '../services/categories';
-import { markUnread } from '../services/mailService';
+import { markUnread, moveEmailToFolder as mailMoveToFolder } from '../services/mailService';
 
 const router = Router();
 
@@ -13,13 +13,20 @@ const router = Router();
 router.get('/', async (_req: Request, res: Response) => {
   try {
     const rules = await prisma.rule.findMany({
-      orderBy: [
-        { confidence: 'desc' },
-        { timesApplied: 'desc' },
-      ],
+      where: { status: { not: 'REJECTED' } },
+      orderBy: [{ status: 'desc' }, { createdAt: 'desc' }], // SUGGESTED before ACTIVE
     });
-
-    res.json(rules);
+    const folders = await prisma.mailFolder.findMany({
+      where: { id: { in: rules.map((r) => r.moveFolderId).filter((x): x is string => !!x) } },
+      select: { accountId: true, id: true, path: true },
+    });
+    const fName = new Map(folders.map((f) => [`${f.accountId}|${f.id}`, f.path]));
+    const accs = new Map((await prisma.emailAccount.findMany({ select: { id: true, email: true, displayName: true } })).map((a) => [a.id, a.displayName || a.email]));
+    res.json(rules.map((r) => ({
+      ...r,
+      folderName: r.moveFolderId ? fName.get(`${r.accountId}|${r.moveFolderId}`) || '(pasta já não existe)' : null,
+      accountName: r.accountId ? accs.get(r.accountId) || null : null,
+    })));
   } catch (error) {
     console.error('Error fetching rules:', error);
     res.status(500).json({ error: 'Failed to fetch rules' });
@@ -58,15 +65,26 @@ router.post('/', async (req: Request, res: Response) => {
   try {
     const { field, operator, value, confidence } = req.body;
     let { action } = req.body;
-    // New rules give any priority (category); the old action column keeps a valid value
-    const category: string | null = typeof req.body?.category === 'string' ? req.body.category : null;
-    if (category !== null) {
-      if (category === UNCATEGORIZED || !(await isValidCategory(category))) {
-        res.status(400).json({ error: 'Prioridade inválida' });
-        return;
-      }
-      action = (Object.values(RuleAction) as string[]).includes(category) ? category : 'TODO';
+    // What the rule does: a priority, mark as read, move to a folder (any combination).
+    // The old action column only keeps a valid value.
+    const category: string | null = typeof req.body?.category === 'string' && req.body.category ? req.body.category : null;
+    const markRead = req.body?.markRead === true;
+    const moveFolderId: string | null = typeof req.body?.moveFolderId === 'string' && req.body.moveFolderId ? req.body.moveFolderId : null;
+    let accountId: string | null = typeof req.body?.accountId === 'string' && req.body.accountId ? req.body.accountId : null;
+    if (category !== null && (category === UNCATEGORIZED || !(await isValidCategory(category)))) {
+      res.status(400).json({ error: 'Prioridade inválida' });
+      return;
     }
+    if (moveFolderId) {
+      const f = accountId ? await prisma.mailFolder.findUnique({ where: { accountId_id: { accountId, id: moveFolderId } } }) : null;
+      if (!f) { res.status(400).json({ error: 'Pasta inválida' }); return; }
+    }
+    if (!category && !markRead && !moveFolderId) {
+      res.status(400).json({ error: 'Escolhe pelo menos o que a regra faz: prioridade, marcar como lido ou pasta' });
+      return;
+    }
+    action = category && (Object.values(RuleAction) as string[]).includes(category) ? category : 'TODO';
+    if (!moveFolderId && req.body?.accountId === undefined) accountId = null;
 
     // Validate field
     if (!field || !Object.values(RuleField).includes(field)) {
@@ -103,7 +121,7 @@ router.post('/', async (req: Request, res: Response) => {
 
     // Check for duplicate rule
     const existing = await prisma.rule.findFirst({
-      where: { field, operator, value: value.trim(), ...(category !== null ? { category } : { action }) },
+      where: { field, operator, value: value.trim(), category, markRead, moveFolderId, accountId, status: { not: 'REJECTED' } },
     });
 
     if (existing) {
@@ -121,6 +139,10 @@ router.post('/', async (req: Request, res: Response) => {
         value: value.trim(),
         action,
         category,
+        markRead,
+        moveFolderId,
+        accountId,
+        status: 'ACTIVE',
         confidence: confidence ? Math.min(100, Math.max(1, confidence)) : 100,
       },
     });
@@ -129,6 +151,19 @@ router.post('/', async (req: Request, res: Response) => {
   } catch (error) {
     console.error('Error creating rule:', error);
     res.status(500).json({ error: 'Failed to create rule' });
+  }
+});
+
+// PATCH /api/rules/:id - body { status: 'ACTIVE' | 'REJECTED' }: approve or reject a suggested rule
+router.patch('/:id', async (req: Request, res: Response) => {
+  try {
+    const status = req.body?.status;
+    if (status !== 'ACTIVE' && status !== 'REJECTED') { res.status(400).json({ error: 'status inválido' }); return; }
+    const rule = await prisma.rule.update({ where: { id: req.params.id as string }, data: { status, ...(status === 'ACTIVE' ? { confidence: 100 } : {}) } });
+    res.json(rule);
+  } catch (error) {
+    console.error('Error updating rule:', error);
+    res.status(500).json({ error: 'Failed to update rule' });
   }
 });
 
@@ -216,7 +251,7 @@ router.post('/preview-apply', async (_req: Request, res: Response) => {
         ruleMap.set(rule.id, {
           rule,
           emails: [],
-          action: ruleCategory(rule), // the priority it gives
+          action: ruleCategory(rule) || '', // the priority it gives
         });
       }
 
@@ -383,8 +418,19 @@ router.post('/applications/:id/revert', async (req: Request, res: Response) => {
     }
 
     // Restore previous category (and unread, when the priority had marked it as read)
-    const email = await prisma.email.findUnique({ where: { id: application.emailId } });
+    let email = await prisma.email.findUnique({ where: { id: application.emailId } });
     let unreadFailed = false;
+    let moveFailed = false;
+    // Moved by the rule: back to where it was (only if it is still where the rule put it)
+    if (email && application.movedToFolder && application.movedFromFolder && email.folder === application.movedToFolder) {
+      try {
+        const newExt = await mailMoveToFolder(email.accountId, email.externalId, application.movedFromFolder);
+        email = await prisma.email.update({
+          where: { id: email.id },
+          data: { folder: application.movedFromFolder, ...(newExt ? { externalId: newExt } : {}) },
+        });
+      } catch (e: any) { moveFailed = true; console.error('Error moving back (revert):', e?.message); }
+    }
     if (email) {
       if (application.markedRead && email.isRead) {
         try { await markUnread(email.accountId, email.externalId); }
@@ -405,7 +451,7 @@ router.post('/applications/:id/revert', async (req: Request, res: Response) => {
       data: { reverted: true, revertedAt: new Date() },
     });
 
-    res.json({ message: 'Reverted successfully', unreadFailed });
+    res.json({ message: 'Reverted successfully', unreadFailed, moveFailed });
   } catch (error) {
     console.error('Error reverting application:', error);
     res.status(500).json({ error: 'Failed to revert application' });

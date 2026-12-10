@@ -139,6 +139,7 @@ model Email {
   riskReasons    Json?
   riskCheckedAt  DateTime?
   autoRuledAt    DateTime?     // automatic rules already looked at it (never again, even after a revert)
+  manualReadAt   DateTime?     // the user marked it as read with the menu (learning signal)
   createdAt      DateTime      @default(now())
 
   @@index([accountId])
@@ -185,7 +186,11 @@ model Rule {
   operator     RuleOperator
   value        String
   action       RuleAction
-  category     String?      // priority it gives (Category.key); null = from action (old rules)
+  category     String?      // priority it gives (Category.key); null = none
+  markRead     Boolean      @default(false) // also mark as read
+  accountId    String?      // only mail of this account (required to move)
+  moveFolderId String?      // move to this folder of accountId
+  status       String       @default("ACTIVE") // ACTIVE | SUGGESTED (learned, waits for approval) | REJECTED
   confidence   Int          @default(100)
   timesApplied Int          @default(0)
   createdAt    DateTime     @default(now())
@@ -290,6 +295,8 @@ model RuleApplication {
   reverted         Boolean       @default(false)
   auto             Boolean       @default(false) // applied on its own to mail arriving in AGORA
   markedRead       Boolean       @default(false) // the priority also marked it as read
+  movedFromFolder  String?
+  movedToFolder    String?
   revertedAt       DateTime?
   acknowledgedAt   DateTime?
 

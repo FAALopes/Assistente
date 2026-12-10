@@ -1,63 +1,27 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  Drawer,
-  List,
-  Button,
-  Form,
-  Input,
-  Select,
-  Tag,
-  Space,
-  Typography,
-  Divider,
-  Popconfirm,
-  message,
-  Empty,
-  Switch,
+  Drawer, List, Button, Form, Input, Select, Tag, Space, Typography, Divider,
+  Popconfirm, message, Empty, Switch, Checkbox, TreeSelect,
 } from 'antd';
-import {
-  DeleteOutlined,
-  PlusOutlined,
-  ThunderboltOutlined,
-} from '@ant-design/icons';
-import { getRules, createRule, deleteRule, getAutoRules, setAutoRules } from '../api';
+import { DeleteOutlined, PlusOutlined, ThunderboltOutlined, CheckOutlined, CloseOutlined } from '@ant-design/icons';
+import { getRules, createRule, deleteRule, getAutoRules, setAutoRules, setRuleStatus } from '../api';
 import { useCategories, ColoredTag } from '../categories';
-import type { Rule } from '../types';
+import type { Rule, EmailAccount, FoldersByAccount } from '../types';
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 
 interface RulesPanelProps {
   open: boolean;
   onClose: () => void;
+  accounts: EmailAccount[];
+  foldersByAccount: FoldersByAccount;
 }
 
-const actionLabels: Record<string, string> = {
-  DELETE: 'Apagar',
-  TODO: 'Tratar depois',
-  SAVE_LATER: 'Guardar',
-  SAVE_ONEDRIVE: 'OneDrive',
-};
+const fieldLabels: Record<string, string> = { FROM: 'De', SUBJECT: 'Assunto', BODY: 'Corpo' };
+const operatorLabels: Record<string, string> = { CONTAINS: 'contém', EQUALS: 'é igual a', STARTS_WITH: 'começa com' };
+const SEP = '';
 
-const actionColors: Record<string, string> = {
-  DELETE: 'red',
-  TODO: 'blue',
-  SAVE_LATER: 'green',
-  SAVE_ONEDRIVE: 'cyan',
-};
-
-const fieldLabels: Record<string, string> = {
-  FROM: 'De',
-  SUBJECT: 'Assunto',
-  BODY: 'Corpo',
-};
-
-const operatorLabels: Record<string, string> = {
-  CONTAINS: 'contém',
-  EQUALS: 'é igual a',
-  STARTS_WITH: 'começa com',
-};
-
-function RulesPanel({ open, onClose }: RulesPanelProps) {
+function RulesPanel({ open, onClose, accounts, foldersByAccount }: RulesPanelProps) {
   const [rules, setRules] = useState<Rule[]>([]);
   const [loading, setLoading] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -65,83 +29,125 @@ function RulesPanel({ open, onClose }: RulesPanelProps) {
   const categories = useCategories();
   const [auto, setAuto] = useState<{ on: boolean; since: string | null } | null>(null);
 
+  const fetchRules = useCallback(async () => {
+    setLoading(true);
+    try { setRules(await getRules()); }
+    catch { message.error('Erro ao carregar regras'); }
+    finally { setLoading(false); }
+  }, []);
+
   useEffect(() => {
-    if (open) getAutoRules().then(setAuto).catch(() => message.error('Erro ao ler o tratamento automático'));
-  }, [open]);
+    if (!open) return;
+    fetchRules();
+    getAutoRules().then(setAuto).catch(() => message.error('Erro ao ler o tratamento automático'));
+  }, [open, fetchRules]);
 
   const toggleAuto = async (on: boolean) => {
     try { setAuto(await setAutoRules(on)); }
     catch { message.error('Erro ao guardar'); }
   };
 
-  // Priority a rule gives (old rules: from their action)
-  const ruleTag = (rule: Rule) => {
-    const key = rule.category || rule.action;
-    const c = categories.find((x) => x.key === key);
-    return c ? <ColoredTag name={c.name} color={c.color} />
-      : <Tag color={actionColors[rule.action]}>{actionLabels[rule.action] || key}</Tag>;
-  };
-
-  const fetchRules = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await getRules();
-      setRules(data);
-    } catch {
-      message.error('Erro ao carregar regras');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (open) {
-      fetchRules();
-    }
-  }, [open, fetchRules]);
+  // Folder tree of every mailbox (a rule that moves only acts on mail of that mailbox)
+  const folderTree = accounts
+    .filter((acc) => (foldersByAccount[acc.id] || []).length > 0)
+    .map((acc) => {
+      const folders = foldersByAccount[acc.id] || [];
+      const ids = new Set(folders.map((f) => f.id));
+      const node = (f: (typeof folders)[number]): any => ({
+        value: `${acc.id}${SEP}${f.id}`,
+        title: f.label,
+        search: `${acc.email} ${f.path || f.label}`,
+        children: folders.filter((c) => c.parentId === f.id)
+          .sort((x, y) => x.label.localeCompare(y.label, 'pt')).map(node),
+      });
+      return {
+        value: `acc${SEP}${acc.id}`,
+        title: <strong>{acc.displayName || acc.email}</strong>,
+        search: acc.email,
+        selectable: false,
+        children: folders.filter((f) => !f.parentId || !ids.has(f.parentId))
+          .sort((x, y) => x.label.localeCompare(y.label, 'pt')).map(node),
+      };
+    });
 
   const handleCreate = async (values: any) => {
+    const [accountId, moveFolderId] = values.folder ? String(values.folder).split(SEP) : [undefined, undefined];
+    if (!values.category && !values.markRead && !moveFolderId) {
+      message.warning('Escolhe pelo menos o que a regra faz');
+      return;
+    }
     try {
-      await createRule(values);
-      message.success('Regra criada com sucesso');
+      await createRule({
+        field: values.field, operator: values.operator, value: values.value,
+        category: values.category || null, markRead: !!values.markRead,
+        accountId: accountId || null, moveFolderId: moveFolderId || null,
+      });
+      message.success('Regra criada');
       form.resetFields();
       setShowForm(false);
       fetchRules();
-    } catch {
-      message.error('Erro ao criar regra');
+    } catch (e: any) {
+      message.error(e?.response?.data?.error || 'Erro ao criar regra');
     }
   };
 
   const handleDelete = async (id: string) => {
-    try {
-      await deleteRule(id);
-      message.success('Regra apagada');
-      fetchRules();
-    } catch {
-      message.error('Erro ao apagar regra');
-    }
+    try { await deleteRule(id); fetchRules(); }
+    catch { message.error('Erro ao apagar regra'); }
   };
+
+  const handleStatus = async (id: string, status: 'ACTIVE' | 'REJECTED') => {
+    try { await setRuleStatus(id, status); fetchRules(); }
+    catch { message.error('Erro ao guardar'); }
+  };
+
+  // What the rule does
+  const actionTags = (rule: Rule) => {
+    const c = rule.category ? categories.find((x) => x.key === rule.category) : null;
+    return (
+      <Space size={4} wrap>
+        {rule.category && (c ? <ColoredTag name={c.name} color={c.color} /> : <Tag>{rule.category}</Tag>)}
+        {rule.markRead && <Tag>marcar como lido</Tag>}
+        {rule.moveFolderId && <Tag color="blue">→ {rule.folderName}{rule.accountName ? ` (${rule.accountName})` : ''}</Tag>}
+      </Space>
+    );
+  };
+
+  const suggested = rules.filter((r) => r.status === 'SUGGESTED');
+  const active = rules.filter((r) => r.status !== 'SUGGESTED');
+
+  const ruleRow = (rule: Rule, isSuggestion: boolean) => (
+    <List.Item
+      style={{ padding: '10px 0' }}
+      actions={isSuggestion ? [
+        <Button key="ok" size="small" type="primary" icon={<CheckOutlined />} onClick={() => handleStatus(rule.id, 'ACTIVE')}>Aprovar</Button>,
+        <Button key="no" size="small" icon={<CloseOutlined />} onClick={() => handleStatus(rule.id, 'REJECTED')}>Rejeitar</Button>,
+      ] : [
+        <Popconfirm key="delete" title="Apagar esta regra?" onConfirm={() => handleDelete(rule.id)} okText="Sim" cancelText="Não">
+          <Button type="text" danger icon={<DeleteOutlined />} size="small" />
+        </Popconfirm>,
+      ]}
+    >
+      <div style={{ width: '100%' }}>
+        <Text strong>{fieldLabels[rule.field]} {operatorLabels[rule.operator]} </Text>
+        <Text code style={{ fontSize: 12 }}>{rule.value}</Text>
+        <div style={{ marginTop: 4 }}>{actionTags(rule)}</div>
+        {!isSuggestion && (
+          <Text type="secondary" style={{ fontSize: 11 }}>
+            Aplicada {rule.timesApplied} vez{rule.timesApplied !== 1 ? 'es' : ''}
+          </Text>
+        )}
+      </div>
+    </List.Item>
+  );
 
   return (
     <Drawer
-      title={
-        <Space>
-          <ThunderboltOutlined />
-          <span>Regras de Organizacao</span>
-        </Space>
-      }
+      title={<Space><ThunderboltOutlined /><span>Regras</span></Space>}
       open={open}
       onClose={onClose}
-      width={480}
-      extra={
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          onClick={() => setShowForm(!showForm)}
-        >
-          Nova Regra
-        </Button>
-      }
+      width={560}
+      extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setShowForm(!showForm)}>Nova Regra</Button>}
     >
       <div style={{ background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 8, padding: '10px 12px', marginBottom: 16 }}>
         <Space align="start">
@@ -159,137 +165,72 @@ function RulesPanel({ open, onClose }: RulesPanelProps) {
       </div>
 
       {showForm && (
-        <div style={{ marginBottom: 24 }}>
-          <Title level={5}>Criar nova regra</Title>
-          <Form
-            form={form}
-            layout="vertical"
-            onFinish={handleCreate}
-          >
-            <Form.Item
-              name="field"
-              label="Campo"
-              rules={[{ required: true, message: 'Selecione o campo' }]}
-            >
+        <div style={{ marginBottom: 16 }}>
+          <Form form={form} layout="vertical" onFinish={handleCreate}>
+            <Space.Compact style={{ width: '100%' }}>
+              <Form.Item name="field" rules={[{ required: true, message: 'Campo' }]} style={{ width: 130, marginBottom: 12 }}>
+                <Select placeholder="Campo" options={[
+                  { value: 'FROM', label: 'De' }, { value: 'SUBJECT', label: 'Assunto' }, { value: 'BODY', label: 'Corpo' },
+                ]} />
+              </Form.Item>
+              <Form.Item name="operator" rules={[{ required: true, message: 'Condição' }]} style={{ width: 140, marginBottom: 12 }}>
+                <Select placeholder="Condição" options={[
+                  { value: 'CONTAINS', label: 'contém' }, { value: 'EQUALS', label: 'é igual a' }, { value: 'STARTS_WITH', label: 'começa com' },
+                ]} />
+              </Form.Item>
+              <Form.Item name="value" rules={[{ required: true, message: 'Texto' }]} style={{ flex: 1, marginBottom: 12 }}>
+                <Input placeholder="ex.: newsletter@exemplo.pt" />
+              </Form.Item>
+            </Space.Compact>
+            <Text type="secondary" style={{ fontSize: 12 }}>O que fazer (uma ou mais):</Text>
+            <Form.Item name="category" label="Prioridade" style={{ marginBottom: 8, marginTop: 6 }}>
               <Select
-                placeholder="Selecione o campo"
-                options={[
-                  { value: 'FROM', label: 'De (remetente)' },
-                  { value: 'SUBJECT', label: 'Assunto' },
-                  { value: 'BODY', label: 'Corpo do email' },
-                ]}
-              />
-            </Form.Item>
-            <Form.Item
-              name="operator"
-              label="Operador"
-              rules={[{ required: true, message: 'Selecione o operador' }]}
-            >
-              <Select
-                placeholder="Selecione o operador"
-                options={[
-                  { value: 'CONTAINS', label: 'Contém' },
-                  { value: 'EQUALS', label: 'É igual a' },
-                  { value: 'STARTS_WITH', label: 'Começa com' },
-                ]}
-              />
-            </Form.Item>
-            <Form.Item
-              name="value"
-              label="Valor"
-              rules={[{ required: true, message: 'Insira o valor' }]}
-            >
-              <Input placeholder="Ex: newsletter@exemplo.com" />
-            </Form.Item>
-            <Form.Item
-              name="category"
-              label="Prioridade a dar"
-              rules={[{ required: true, message: 'Selecione a prioridade' }]}
-            >
-              <Select
-                placeholder="Prioridade"
+                allowClear
+                placeholder="Nenhuma"
                 listHeight={400}
                 options={categories.filter((c) => c.key !== 'UNCATEGORIZED').map((c) => ({
-                  value: c.key,
-                  label: <ColoredTag name={c.name} color={c.color} />,
+                  value: c.key, label: <ColoredTag name={c.name} color={c.color} />,
                 }))}
               />
             </Form.Item>
+            <Form.Item name="folder" label="Mover para a pasta (só emails dessa caixa)" style={{ marginBottom: 8 }}>
+              <TreeSelect
+                allowClear
+                showSearch
+                placeholder="Nenhuma"
+                treeData={folderTree}
+                treeNodeFilterProp="search"
+                listHeight={400}
+              />
+            </Form.Item>
+            <Form.Item name="markRead" valuePropName="checked" style={{ marginBottom: 12 }}>
+              <Checkbox>Marcar como lido</Checkbox>
+            </Form.Item>
             <Space>
-              <Button type="primary" htmlType="submit">
-                Criar
-              </Button>
-              <Button
-                onClick={() => {
-                  setShowForm(false);
-                  form.resetFields();
-                }}
-              >
-                Cancelar
-              </Button>
+              <Button type="primary" htmlType="submit">Criar</Button>
+              <Button onClick={() => { setShowForm(false); form.resetFields(); }}>Cancelar</Button>
             </Space>
           </Form>
           <Divider />
         </div>
       )}
 
+      {suggested.length > 0 && (
+        <>
+          <Text strong>Sugeridas pela app</Text>
+          <div style={{ fontSize: 12, color: '#8c8c8c' }}>
+            Fizeste o mesmo a 3 emails do mesmo remetente. Só atuam se as aprovares.
+          </div>
+          <List dataSource={suggested} renderItem={(r) => ruleRow(r, true)} />
+          <Divider style={{ margin: '8px 0 12px' }} />
+        </>
+      )}
+
       <List
         loading={loading}
-        dataSource={rules}
-        locale={{
-          emptyText: (
-            <Empty
-              description="Nenhuma regra criada"
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-            />
-          ),
-        }}
-        renderItem={(rule) => (
-          <List.Item
-            style={{ padding: '12px 0' }}
-            actions={[
-              <Popconfirm
-                key="delete"
-                title="Apagar esta regra?"
-                onConfirm={() => handleDelete(rule.id)}
-                okText="Sim"
-                cancelText="Nao"
-              >
-                <Button
-                  type="text"
-                  danger
-                  icon={<DeleteOutlined />}
-                  size="small"
-                />
-              </Popconfirm>,
-            ]}
-          >
-            <div style={{ width: '100%' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: 4,
-                }}
-              >
-                <Text strong>
-                  {fieldLabels[rule.field]} {operatorLabels[rule.operator]}
-                </Text>
-                {ruleTag(rule)}
-              </div>
-              <Text code style={{ fontSize: 12 }}>
-                {rule.value}
-              </Text>
-              <div style={{ marginTop: 4 }}>
-                <Text type="secondary" style={{ fontSize: 11 }}>
-                  Aplicada {rule.timesApplied} vez{rule.timesApplied !== 1 ? 'es' : ''}
-                  {rule.confidence < 100 && ` | Confianca: ${rule.confidence}%`}
-                </Text>
-              </div>
-            </div>
-          </List.Item>
-        )}
+        dataSource={active}
+        locale={{ emptyText: <Empty description="Nenhuma regra" image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
+        renderItem={(r) => ruleRow(r, false)}
       />
     </Drawer>
   );

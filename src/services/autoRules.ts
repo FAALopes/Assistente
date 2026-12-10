@@ -1,8 +1,8 @@
 import { prisma } from '../index';
 import { resolveFolderIdForAccounts } from './folderResolver';
-import { applySuggestions } from './ruleEngine';
+import { ruleMatchesEmail } from './ruleEngine';
 import { categoryMarksRead, isValidCategory, UNCATEGORIZED } from './categories';
-import { markRead } from './mailService';
+import { markRead, moveEmailToFolder as mailMoveToFolder } from './mailService';
 
 // Automatic treatment: after each sync the rules are applied to the mail that arrived in AGORA
 // (unread, no priority, in the inbox). Each email is looked at once (autoRuledAt), so a revert
@@ -49,39 +49,67 @@ export async function autoApplyRules(): Promise<void> {
     const now = new Date();
     await prisma.email.updateMany({ where: { id: { in: emails.map((e) => e.id) } }, data: { autoRuledAt: now } });
 
-    const rules = await prisma.rule.findMany();
+    const rules = await prisma.rule.findMany({ where: { status: 'ACTIVE' }, orderBy: { createdAt: 'asc' } });
     if (rules.length === 0) return;
-    const byId = new Map(emails.map((e) => [e.id, e]));
     const counts = new Map<string, number>();
     let applied = 0;
 
-    for (const s of applySuggestions(emails, rules)) {
-      const e = byId.get(s.emailId);
-      if (!e || s.suggestedCategory === UNCATEGORIZED || !(await isValidCategory(s.suggestedCategory))) continue;
+    for (const e of emails) {
+      // First active rule that matches and has something to do with this email
+      const rule = rules.find((r) => (!r.accountId || r.accountId === e.accountId)
+        && (r.category || r.markRead || (r.moveFolderId && r.accountId === e.accountId))
+        && ruleMatchesEmail(r, e));
+      if (!rule) continue;
+
       // The user may have acted on it in the meantime
-      const upd = await prisma.email.updateMany({
-        where: { id: e.id, category: UNCATEGORIZED },
-        data: { category: s.suggestedCategory, categorySetAt: now },
-      });
-      if (upd.count === 0) continue;
+      const cur = await prisma.email.findUnique({ where: { id: e.id } });
+      if (!cur || cur.category !== UNCATEGORIZED || cur.isRead) continue;
+
+      let newCategory = UNCATEGORIZED;
+      if (rule.category && rule.category !== UNCATEGORIZED && await isValidCategory(rule.category)) {
+        const upd = await prisma.email.updateMany({
+          where: { id: e.id, category: UNCATEGORIZED },
+          data: { category: rule.category, categorySetAt: now },
+        });
+        if (upd.count === 0) continue;
+        newCategory = rule.category;
+      }
 
       let markedRead = false;
-      if (await categoryMarksRead(s.suggestedCategory)) {
+      if (rule.markRead || (newCategory !== UNCATEGORIZED && await categoryMarksRead(newCategory))) {
         try {
-          await markRead(e.accountId, e.externalId);
+          await markRead(cur.accountId, cur.externalId);
           await prisma.email.update({ where: { id: e.id }, data: { isRead: true } });
           markedRead = true;
         } catch (err: any) {
           console.error('[AutoRules] mark as read failed:', err?.message);
         }
       }
+
+      let movedFromFolder: string | null = null;
+      let movedToFolder: string | null = null;
+      if (rule.moveFolderId && rule.accountId === cur.accountId && cur.folder !== rule.moveFolderId) {
+        try {
+          const newExt = await mailMoveToFolder(cur.accountId, cur.externalId, rule.moveFolderId);
+          await prisma.email.update({
+            where: { id: e.id },
+            data: { folder: rule.moveFolderId, ...(newExt ? { externalId: newExt } : {}) },
+          });
+          movedFromFolder = cur.folder;
+          movedToFolder = rule.moveFolderId;
+        } catch (err: any) {
+          console.error('[AutoRules] move failed:', err?.message);
+        }
+      }
+
+      if (newCategory === UNCATEGORIZED && !markedRead && !movedToFolder) continue; // nothing was done
       await prisma.ruleApplication.create({
         data: {
-          emailId: e.id, ruleId: s.matchedRuleId, previousCategory: UNCATEGORIZED,
-          newCategory: s.suggestedCategory, auto: true, markedRead,
+          emailId: e.id, ruleId: rule.id, previousCategory: UNCATEGORIZED, newCategory,
+          auto: true, markedRead, movedFromFolder, movedToFolder,
         },
       });
-      counts.set(s.matchedRuleId, (counts.get(s.matchedRuleId) || 0) + 1);
+      counts.set(rule.id, (counts.get(rule.id) || 0) + 1);
       applied++;
     }
     for (const [ruleId, n] of counts) {

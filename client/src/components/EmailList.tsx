@@ -11,9 +11,10 @@ import {
   FolderOpenOutlined,
   RobotOutlined,
   WarningFilled,
+  EyeOutlined,
 } from '@ant-design/icons';
 import ClaudeModal from './ClaudeModal';
-import { matchEmailAction, updateCategory, applyArchiveRulesToEmail, moveEmailToFolder, forgetRecentFolder, revertApplication, acknowledgeAutoApplications } from '../api';
+import { matchEmailAction, updateCategory, applyArchiveRulesToEmail, moveEmailToFolder, forgetRecentFolder, revertApplication, acknowledgeAutoApplications, markEmailRead } from '../api';
 import DefineActionModal from './DefineActionModal';
 import { useSenderLogins, findSenderLogin, openLogin, SenderLoginModal } from '../senderLogins';
 import type { EmailAction } from '../types';
@@ -475,7 +476,8 @@ function EmailList({
                 e.stopPropagation();
                 try {
                   const r = await revertApplication(a.applicationId);
-                  if (r.unreadFailed) message.warning('Voltou ao AGORA, mas a caixa de correio não aceitou marcar como não lido');
+                  if (r.moveFailed) message.warning('A caixa de correio não aceitou voltar a mover o email para a caixa de entrada');
+                  else if (r.unreadFailed) message.warning('Voltou ao AGORA, mas a caixa de correio não aceitou marcar como não lido');
                   else message.success('Voltou ao AGORA');
                 } catch { message.error('Erro ao reverter'); }
                 onRefresh?.();
@@ -783,6 +785,21 @@ function EmailList({
           >
             <RobotOutlined style={{ color: '#d4621a' }} /> Enviar para Claude...
           </div>
+          {!ctxMenu.email.isRead && (
+            <div
+              style={{ padding: '8px 12px', cursor: 'pointer', borderRadius: 4, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f5f5'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+              onClick={async () => {
+                const id = ctxMenu.email.id;
+                setCtxMenu(null);
+                try { await markEmailRead(id, true); } catch { message.error('Erro ao marcar como lido'); }
+                onRefresh?.();
+              }}
+            >
+              <EyeOutlined style={{ color: '#8c8c8c' }} /> Marcar como lido
+            </div>
+          )}
           <div
             style={{
               padding: '8px 12px',

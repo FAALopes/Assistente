@@ -115,7 +115,13 @@ export interface Rule {
   operator: 'CONTAINS' | 'EQUALS' | 'STARTS_WITH';
   value: string;
   action: 'DELETE' | 'TODO' | 'SAVE_LATER' | 'SAVE_ONEDRIVE';
-  category?: string | null; // priority it gives; null = from action (old rules)
+  category?: string | null; // priority it gives; null = none
+  markRead?: boolean;
+  accountId?: string | null;
+  moveFolderId?: string | null;
+  status?: 'ACTIVE' | 'SUGGESTED' | 'REJECTED';
+  folderName?: string | null;
+  accountName?: string | null;
   confidence: number;
   timesApplied: number;
   createdAt: string;

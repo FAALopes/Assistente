@@ -27,7 +27,7 @@ import { fetchImapMessageBody, parseExternalId } from '../services/imapService';
 import { resolveFolderId, resolveFolderIdForAccounts } from '../services/folderResolver';
 import { fetchBody, checkAndStore } from '../services/riskScan';
 import { startSyncJob } from '../services/syncJob';
-import { learnFromAction } from '../services/ruleEngine';
+import { learnCategory, learnMove, learnRead } from '../services/ruleLearning';
 import { classifyJunkEmails, recordOverride, TriageActionType, TriageClassification } from '../services/triageService';
 
 const router = Router();
@@ -165,14 +165,19 @@ router.get('/', async (req: Request, res: Response) => {
         orderBy: { appliedAt: 'desc' },
       });
       const rules = new Map((await prisma.rule.findMany({ where: { id: { in: [...new Set(apps.map((a) => a.ruleId))] } } })).map((r) => [r.id, r]));
+      const folderNames = new Map((await prisma.mailFolder.findMany({
+        where: { id: { in: apps.map((a) => a.movedToFolder).filter((x): x is string => !!x) } },
+        select: { accountId: true, id: true, displayName: true },
+      })).map((f) => [`${f.accountId}|${f.id}`, f.displayName]));
       const byEmail = new Map<string, typeof apps[0]>();
       for (const a of apps) if (!byEmail.has(a.emailId)) byEmail.set(a.emailId, a);
       emails = emails.map((e: any) => {
         const a = byEmail.get(e.id);
         if (!a) return e;
         const r = rules.get(a.ruleId);
+        const moved = a.movedToFolder ? folderNames.get(`${e.accountId}|${a.movedToFolder}`) : null;
         return { ...e, autoRule: {
-          applicationId: a.id, rule: r ? ruleText(r) : '(regra apagada)', newCategory: a.newCategory,
+          applicationId: a.id, rule: `${r ? ruleText(r) : '(regra apagada)'}${a.movedToFolder ? ` · → ${moved || 'pasta'}` : ''}`, newCategory: a.newCategory,
           markedRead: a.markedRead, appliedAt: a.appliedAt,
         } };
       });
@@ -308,28 +313,8 @@ router.patch('/:id/category', async (req: Request, res: Response) => {
       updated = (await prisma.email.findUnique({ where: { id } })) || updated;
     }
 
-    // Try to learn from this action
-    const actionMap: Record<string, RuleAction> = {
-      DELETE: 'DELETE',
-      TODO: 'TODO',
-      SAVE_LATER: 'SAVE_LATER',
-      SAVE_ONEDRIVE: 'SAVE_ONEDRIVE',
-    };
-
-    const action = actionMap[category];
-    if (action) {
-      const newRule = await learnFromAction(email, action);
-      if (newRule) {
-        res.json({
-          email: updated,
-          newRule: {
-            id: newRule.id,
-            message: `Nova regra criada automaticamente: ${action} emails de "${newRule.value}"`,
-          },
-        });
-        return;
-      }
-    }
+    // Learning: the same priority on 3 emails of a sender suggests a rule (never active by itself)
+    void learnCategory(email, category);
 
     res.json({ email: updated });
   } catch (error) {
@@ -357,6 +342,8 @@ router.patch('/bulk/category', async (req: Request, res: Response) => {
       data: { category },
     });
     await markReadForCategory(category, ids);
+    const sample = await prisma.email.findMany({ where: { id: { in: ids } }, select: { from: true }, distinct: ['from'], take: 50 });
+    for (const e of sample) await learnCategory(e, category);
 
     res.json({ updated: result.count });
   } catch (error) {
@@ -444,9 +431,11 @@ router.post('/:id/read', async (req: Request, res: Response) => {
   try {
     const email = await prisma.email.findUnique({ where: { id: req.params.id as string } });
     if (!email) { res.status(404).json({ error: 'Email not found' }); return; }
+    const manual = req.body?.manual === true; // "Marcar como lido" from the menu, not opening it
     if (!email.isRead) {
       await markRead(email.accountId, email.externalId);
-      await prisma.email.update({ where: { id: email.id }, data: { isRead: true } });
+      await prisma.email.update({ where: { id: email.id }, data: { isRead: true, ...(manual ? { manualReadAt: new Date() } : {}) } });
+      if (manual) void learnRead(email);
     }
     res.json({ ok: true });
   } catch (e: any) {
@@ -673,6 +662,7 @@ router.post('/:id/move', async (req: Request, res: Response) => {
     }
 
     await touchTarget();
+    void learnMove(email, email.accountId, folderId);
 
     res.json({ moved: true, folder: target.displayName });
   } catch (error) {

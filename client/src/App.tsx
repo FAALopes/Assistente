@@ -763,7 +763,7 @@ function App() {
         {popupOpen && emailView}
       </Modal>
 
-      <RulesPanel open={rulesOpen} onClose={() => setRulesOpen(false)} />
+      <RulesPanel open={rulesOpen} onClose={() => setRulesOpen(false)} accounts={accounts} foldersByAccount={foldersByAccount} />
       <EmailActionsPanel
         open={actionsOpen}
         onClose={() => setActionsOpen(false)}

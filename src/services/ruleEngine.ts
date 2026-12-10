@@ -1,7 +1,6 @@
-import { Email, Rule, RuleField, RuleOperator, RuleAction } from '@prisma/client';
+import { Email, Rule, RuleAction } from '@prisma/client';
 
 type EmailCategory = string;
-import { prisma } from '../index';
 
 export interface EmailSuggestion {
   emailId: string;
@@ -62,8 +61,8 @@ function actionToCategory(action: RuleAction): EmailCategory {
 }
 
 /** The priority a rule gives: its own category, or (old rules) the one of its action. */
-export function ruleCategory(rule: Rule): EmailCategory {
-  return rule.category || actionToCategory(rule.action);
+export function ruleCategory(rule: Rule): EmailCategory | null {
+  return rule.category || null;
 }
 
 /** "De contém \"x\"" */
@@ -87,8 +86,11 @@ export function applySuggestions(emails: Email[], rules: Rule[]): EmailSuggestio
     const sortedRules = [...rules].sort((a, b) => b.confidence - a.confidence);
 
     for (const rule of sortedRules) {
+      // Only active rules that give a priority (suggested ones wait for approval)
+      const category = ruleCategory(rule);
+      if (rule.status !== 'ACTIVE' || !category) continue;
+      if (rule.accountId && rule.accountId !== email.accountId) continue;
       if (ruleMatchesEmail(rule, email)) {
-        const category = ruleCategory(rule);
 
         let reason = '';
         switch (rule.field) {
@@ -117,68 +119,4 @@ export function applySuggestions(emails: Email[], rules: Rule[]): EmailSuggestio
   }
 
   return suggestions;
-}
-
-/**
- * Learn from user actions and create/update rules.
- * If the user performs the same action on 3+ emails from the same sender,
- * automatically create a rule.
- */
-export async function learnFromAction(
-  email: Email,
-  action: RuleAction,
-): Promise<Rule | null> {
-  const senderAddress = email.from?.toLowerCase() || '';
-  if (!senderAddress) return null;
-
-  // Count how many emails from the same sender have been categorized with this action
-  const category = actionToCategory(action);
-  const sameActionCount = await prisma.email.count({
-    where: {
-      from: { contains: senderAddress, mode: 'insensitive' },
-      category,
-    },
-  });
-
-  // Threshold: create rule after 3+ emails from same sender get same action
-  if (sameActionCount >= 3) {
-    // Check if rule already exists
-    const existingRule = await prisma.rule.findFirst({
-      where: {
-        field: 'FROM',
-        operator: 'CONTAINS',
-        value: senderAddress,
-        action,
-      },
-    });
-
-    if (existingRule) {
-      // Update confidence and times applied
-      const updated = await prisma.rule.update({
-        where: { id: existingRule.id },
-        data: {
-          timesApplied: { increment: 1 },
-          confidence: Math.min(existingRule.confidence + 1, 100),
-        },
-      });
-      return updated;
-    }
-
-    // Create new rule
-    const newRule = await prisma.rule.create({
-      data: {
-        field: 'FROM',
-        operator: 'CONTAINS',
-        value: senderAddress,
-        action,
-        confidence: 75, // Start with 75% confidence for auto-learned rules
-        timesApplied: sameActionCount,
-      },
-    });
-
-    console.log(`Auto-created rule: ${action} emails from "${senderAddress}" (${sameActionCount} matches)`);
-    return newRule;
-  }
-
-  return null;
 }
