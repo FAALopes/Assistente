@@ -50,7 +50,7 @@ router.post('/', async (req: Request, res: Response) => {
     const row = await prisma.category.create({
       data: { key: `C_${randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase()}`, name, color, sortOrder: maxOrder + 10 },
     });
-    res.json({ key: row.key, name: row.name, color: row.color, sortOrder: row.sortOrder, builtin: false, emailCount: 0 });
+    res.json({ key: row.key, name: row.name, color: row.color, sortOrder: row.sortOrder, builtin: false, markRead: false, emailCount: 0 });
   } catch (error: any) {
     console.error('Error creating category:', error);
     res.status(500).json({ error: 'Failed to create category' });
@@ -112,12 +112,14 @@ router.put('/:key', async (req: Request, res: Response) => {
       color = c;
     }
 
+    const markRead = typeof req.body?.markRead === 'boolean' ? req.body.markRead : !!current.markRead;
+
     const row = await prisma.category.upsert({
       where: { key },
-      create: { key, name, color, sortOrder: current.sortOrder },
-      update: { name, color },
+      create: { key, name, color, sortOrder: current.sortOrder, markRead },
+      update: { name, color, markRead },
     });
-    res.json({ key: row.key, name: row.name, color: row.color, sortOrder: row.sortOrder, builtin: current.builtin });
+    res.json({ key: row.key, name: row.name, color: row.color, sortOrder: row.sortOrder, builtin: current.builtin, markRead: row.markRead });
   } catch (error: any) {
     console.error('Error updating category:', error);
     res.status(500).json({ error: 'Failed to update category' });

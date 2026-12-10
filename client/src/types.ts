@@ -16,6 +16,7 @@ export interface Category {
   color: string | null;
   sortOrder: number;
   builtin: boolean;
+  markRead?: boolean;
   emailCount?: number;
 }
 

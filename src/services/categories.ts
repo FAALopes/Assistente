@@ -6,6 +6,7 @@ export interface CategoryInfo {
   color: string | null;
   sortOrder: number;
   builtin: boolean;
+  markRead?: boolean;
 }
 
 export const UNCATEGORIZED = 'UNCATEGORIZED';
@@ -33,15 +34,21 @@ export async function listCategories(): Promise<CategoryInfo[]> {
   const byKey = new Map(rows.map((r) => [r.key, r]));
   const out: CategoryInfo[] = BUILTIN_CATEGORIES.map((b) => {
     const o = byKey.get(b.key);
-    return o ? { key: b.key, name: o.name, color: o.color, sortOrder: o.sortOrder, builtin: true } : { ...b };
+    return o ? { key: b.key, name: o.name, color: o.color, sortOrder: o.sortOrder, builtin: true, markRead: o.markRead } : { ...b, markRead: false };
   });
   for (const r of rows) {
     if (!BUILTIN_KEYS.has(r.key)) {
-      out.push({ key: r.key, name: r.name, color: r.color, sortOrder: r.sortOrder, builtin: false });
+      out.push({ key: r.key, name: r.name, color: r.color, sortOrder: r.sortOrder, builtin: false, markRead: r.markRead });
     }
   }
   out.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
   return out;
+}
+
+/** True when giving this priority to an email must also mark it as read. */
+export async function categoryMarksRead(key: string): Promise<boolean> {
+  const row = await prisma.category.findUnique({ where: { key }, select: { markRead: true } });
+  return !!row?.markRead;
 }
 
 export async function isValidCategory(key: string): Promise<boolean> {

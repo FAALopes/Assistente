@@ -155,6 +155,7 @@ model Category {
   name      String
   color     String?
   sortOrder Int      @default(0)
+  markRead  Boolean  @default(false) // giving this priority to an email also marks it as read
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

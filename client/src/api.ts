@@ -500,7 +500,7 @@ export async function createCategory(body: { name: string; color: string | null 
 
 export async function updateCategoryDef(
   key: string,
-  body: { name?: string; color?: string | null },
+  body: { name?: string; color?: string | null; markRead?: boolean },
 ): Promise<Category> {
   const { data } = await api.put<Category>(`/api/categories/${encodeURIComponent(key)}`, body);
   return data;

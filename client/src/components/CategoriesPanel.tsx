@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Modal, Input, Button, Popover, Tooltip, Table, message } from 'antd';
+import { Modal, Input, Button, Popover, Tooltip, Table, Checkbox, message } from 'antd';
 import { ArrowUpOutlined, ArrowDownOutlined, DeleteOutlined, PlusOutlined, LockOutlined } from '@ant-design/icons';
 import {
   createCategory, updateCategoryDef, reorderCategories, deleteCategory, getCategoryEmails,
@@ -112,6 +112,13 @@ function CategoriesPanel({ open, onClose, onChanged }: Props) {
     } catch (e) { fail(e, 'Erro ao guardar a cor'); }
   };
 
+  const saveMarkRead = async (c: Category, markRead: boolean) => {
+    try {
+      await updateCategoryDef(c.key, { markRead });
+      await reloadCategories();
+    } catch (e) { fail(e, 'Erro ao guardar') ; }
+  };
+
   const move = async (index: number, dir: -1 | 1) => {
     const target = index + dir;
     if (target < 0 || target >= categories.length) return;
@@ -168,7 +175,7 @@ function CategoriesPanel({ open, onClose, onChanged }: Props) {
 
   return (
     <>
-      <Modal title="Prioridades" open={open} onCancel={onClose} footer={null} width={560}>
+      <Modal title="Prioridades" open={open} onCancel={onClose} footer={null} width={680}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {categories.map((c, i) => (
             <div key={c.key} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -183,7 +190,14 @@ function CategoriesPanel({ open, onClose, onChanged }: Props) {
                 onPressEnter={(e) => (e.target as HTMLInputElement).blur()}
                 style={{ flex: 1 }}
               />
-              <span style={{ width: 86, textAlign: 'right', fontSize: 12, color: '#8c8c8c' }}>
+              {c.key !== 'UNCATEGORIZED' ? (
+                <Tooltip title="Ao dar esta prioridade a um email, ele fica também marcado como lido">
+                  <Checkbox checked={!!c.markRead} onChange={(e) => saveMarkRead(c, e.target.checked)} style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                    Marcar como lido
+                  </Checkbox>
+                </Tooltip>
+              ) : <span style={{ width: 132 }} />}
+              <span style={{ width: 70, textAlign: 'right', fontSize: 12, color: '#8c8c8c' }}>
                 {c.emailCount || 0} email{c.emailCount === 1 ? '' : 's'}
               </span>
               {c.builtin ? (

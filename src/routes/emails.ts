@@ -1,6 +1,24 @@
 import { Router, Request, Response } from 'express';
 import { RuleAction } from '@prisma/client';
-import { isValidCategory, listCategories } from '../services/categories';
+import { isValidCategory, listCategories, categoryMarksRead } from '../services/categories';
+
+// Priorities ticked "marcar como lido": the email is marked as read on the server and here.
+// Best effort: a mailbox that fails does not undo the priority.
+async function markReadForCategory(category: string, ids: string[]): Promise<void> {
+  if (!(await categoryMarksRead(category))) return;
+  const unread = await prisma.email.findMany({
+    where: { id: { in: ids }, isRead: false },
+    select: { id: true, accountId: true, externalId: true },
+  });
+  for (const e of unread) {
+    try {
+      await markRead(e.accountId, e.externalId);
+      await prisma.email.update({ where: { id: e.id }, data: { isRead: true } });
+    } catch (err: any) {
+      console.error('Error marking as read (priority):', err?.message);
+    }
+  }
+}
 import { prisma } from '../index';
 import { deleteEmail as mailDeleteEmail, moveEmailToInbox as mailMoveToInbox, moveEmailToFolder as mailMoveToFolder, getRawMime, importMime, getComposeDefaults, sendComposed, markRead } from '../services/mailService';
 import { getValidToken, fetchMessageBody } from '../services/graphService';
@@ -248,13 +266,17 @@ router.patch('/:id/category', async (req: Request, res: Response) => {
       return;
     }
 
-    const updated = await prisma.email.update({
+    let updated = await prisma.email.update({
       where: { id },
       data: {
         category,
         categorySetAt: new Date(),
       },
     });
+    if (!updated.isRead) {
+      await markReadForCategory(category, [id]);
+      updated = (await prisma.email.findUnique({ where: { id } })) || updated;
+    }
 
     // Try to learn from this action
     const actionMap: Record<string, RuleAction> = {
@@ -304,6 +326,7 @@ router.patch('/bulk/category', async (req: Request, res: Response) => {
       where: { id: { in: ids } },
       data: { category },
     });
+    await markReadForCategory(category, ids);
 
     res.json({ updated: result.count });
   } catch (error) {
