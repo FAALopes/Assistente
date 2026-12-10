@@ -299,7 +299,10 @@ function App() {
   };
 
   const handleFilterChange = (newFilters: Partial<EmailFilters>) => {
-    setFilters((prev) => ({ ...prev, ...newFilters, page: 1 }));
+    // Any other view (AGORA, a folder, an account...) leaves "AGORA tratados"
+    const leavesAuto = !('agoraTratados' in newFilters)
+      && ['agora', 'tratar', 'inboxes', 'spam', 'account', 'folder'].some((k) => k in newFilters);
+    setFilters((prev) => ({ ...prev, ...newFilters, ...(leavesAuto ? { agoraTratados: undefined } : {}), page: 1 }));
     setSelectedIds([]);
   };
 
@@ -530,6 +533,20 @@ function App() {
                 AGORA
               </Button>
             </Tooltip>
+            <Tooltip title="Emails que as regras tiraram sozinhas do AGORA; aqui podes reverter">
+              <Button
+                type={tab === 'mail' && filters.agoraTratados ? 'primary' : 'text'}
+                style={{ fontWeight: 600 }}
+                onClick={() => {
+                  const on = tab === 'mail' && filters.agoraTratados;
+                  setTab('mail');
+                  if (on) { fetchEmails(); return; }
+                  handleFilterChange({ agoraTratados: true, agora: undefined, tratar: undefined, inboxes: undefined, spam: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
+                }}
+              >
+                AGORA tratados
+              </Button>
+            </Tooltip>
             <Tooltip title="Já com prioridade, na caixa de entrada de todas as caixas">
               <Button
                 type={tab === 'mail' && filters.tratar ? 'primary' : 'text'}
@@ -560,8 +577,8 @@ function App() {
               </Button>
             </Tooltip>
             <Button
-              type={tab === 'mail' && !filters.inboxes && !filters.spam && !filters.agora && !filters.tratar ? 'primary' : 'text'}
-              onClick={() => { setTab('mail'); if (filters.inboxes || filters.spam || filters.agora || filters.tratar) handleFilterChange({ inboxes: undefined, spam: undefined, agora: undefined, tratar: undefined }); }}
+              type={tab === 'mail' && !filters.inboxes && !filters.spam && !filters.agora && !filters.tratar && !filters.agoraTratados ? 'primary' : 'text'}
+              onClick={() => { setTab('mail'); if (filters.inboxes || filters.spam || filters.agora || filters.tratar || filters.agoraTratados) handleFilterChange({ inboxes: undefined, spam: undefined, agora: undefined, tratar: undefined, agoraTratados: undefined }); }}
               style={{ fontWeight: 600 }}
             >
               Emails

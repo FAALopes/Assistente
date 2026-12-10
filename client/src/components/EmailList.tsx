@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { Table, Tag, Input, Select, Space, Button, Modal, TreeSelect, Tooltip, message } from 'antd';
+import { Table, Tag, Input, Select, Space, Button, Modal, TreeSelect, Tooltip, Popconfirm, message } from 'antd';
 import {
   LoginOutlined, LinkOutlined,
   SearchOutlined,
@@ -13,7 +13,7 @@ import {
   WarningFilled,
 } from '@ant-design/icons';
 import ClaudeModal from './ClaudeModal';
-import { matchEmailAction, updateCategory, applyArchiveRulesToEmail, moveEmailToFolder, forgetRecentFolder } from '../api';
+import { matchEmailAction, updateCategory, applyArchiveRulesToEmail, moveEmailToFolder, forgetRecentFolder, revertApplication, acknowledgeAutoApplications } from '../api';
 import DefineActionModal from './DefineActionModal';
 import { useSenderLogins, findSenderLogin, openLogin, SenderLoginModal } from '../senderLogins';
 import type { EmailAction } from '../types';
@@ -295,7 +295,7 @@ function EmailList({
     : null;
   const allColumns: ColumnsType<Email> = [
     // AGORA mixes every mailbox, so each row says which one it belongs to
-    ...(filters.inboxes || filters.spam || filters.agora || filters.tratar ? [{
+    ...(filters.inboxes || filters.spam || filters.agora || filters.tratar || filters.agoraTratados ? [{
       title: 'Caixa',
       key: 'account',
       width: 96,
@@ -456,10 +456,41 @@ function EmailList({
         );
       },
     },
+    ...(filters.agoraTratados ? [{
+      title: 'Tratado por',
+      key: 'autoRule',
+      width: 230,
+      render: (_: unknown, record: Email) => {
+        const a = record.autoRule;
+        if (!a) return null;
+        return (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 11, color: '#595959', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+              title={`${a.rule}${a.markedRead ? ' · marcado como lido' : ''}`}>
+              {a.rule}{a.markedRead ? ' · lido' : ''}
+            </span>
+            <Button
+              size="small"
+              onClick={async (e) => {
+                e.stopPropagation();
+                try {
+                  const r = await revertApplication(a.applicationId);
+                  if (r.unreadFailed) message.warning('Voltou ao AGORA, mas a caixa de correio não aceitou marcar como não lido');
+                  else message.success('Voltou ao AGORA');
+                } catch { message.error('Erro ao reverter'); }
+                onRefresh?.();
+              }}
+            >
+              Reverter
+            </Button>
+          </div>
+        );
+      },
+    }] as ColumnsType<Email> : []),
     actionsColumn,
   ];
   const columns: ColumnsType<Email> = !compact ? allColumns : allColumns
-    .filter((c) => ['from', 'subject', 'receivedAt'].includes(c.key as string))
+    .filter((c) => ['from', 'subject', 'receivedAt', 'autoRule'].includes(c.key as string))
     .map((c) => (c.key === 'from' ? { ...c, width: 100 } : c.key === 'receivedAt' ? { ...c, width: 92 } : c));
 
   const categoryOptions = categories.map((cat) => ({
@@ -529,7 +560,7 @@ function EmailList({
         {(() => {
           // View indicator: name of the view + coloured balls with the totals
           const name = openFolder ? openFolder.label
-            : filters.inboxes ? 'INBOXES' : filters.agora ? 'AGORA' : filters.tratar ? 'TRATAR' : filters.spam ? 'SPAM'
+            : filters.agoraTratados ? 'AGORA tratados' : filters.inboxes ? 'INBOXES' : filters.agora ? 'AGORA' : filters.tratar ? 'TRATAR' : filters.spam ? 'SPAM'
             : filters.account ? (accountById.get(filters.account)?.email || 'Conta') : 'Todas as caixas';
           const count = openFolder ? openFolder.count : total;
           const unread = openFolder ? (openFolder.unreadCount || 0)
@@ -549,6 +580,20 @@ function EmailList({
               {unread !== null && ball(unread, unread ? '#1677ff' : '#d9d9d9', `${unread} por ler`)}
               {openFolder && (filters.search || filters.category) && (
                 <span style={{ color: '#8c8c8c', fontSize: 12 }}>{total} com este filtro</span>
+              )}
+              {filters.agoraTratados && total > 0 && (
+                <Popconfirm
+                  title="Tirar todos desta lista?"
+                  description="Ficam tratados como estão; só deixam de aparecer aqui."
+                  okText="Limpar"
+                  cancelText="Cancelar"
+                  onConfirm={async () => {
+                    try { await acknowledgeAutoApplications(); } catch { message.error('Erro ao limpar a lista'); }
+                    onRefresh?.();
+                  }}
+                >
+                  <Button size="small">Limpar lista</Button>
+                </Popconfirm>
               )}
             </span>
           );

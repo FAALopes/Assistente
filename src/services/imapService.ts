@@ -600,6 +600,22 @@ export async function sendImapComposed(
 }
 
 /** Set the \Seen flag of a message. */
+export async function markUnseen(accountId: string, externalId: string): Promise<void> {
+  const parsed = parseExternalId(externalId);
+  if (!parsed) throw new Error('Invalid IMAP externalId');
+  const client = await openClient(accountId);
+  try {
+    const lock = await client.getMailboxLock(parsed.folder);
+    try {
+      await client.messageFlagsRemove(String(parsed.uid), ['\\Seen'], { uid: true });
+    } finally {
+      lock.release();
+    }
+  } finally {
+    await client.logout();
+  }
+}
+
 export async function markSeen(accountId: string, externalId: string): Promise<void> {
   const parsed = parseExternalId(externalId);
   if (!parsed) throw new Error('Invalid IMAP externalId');

@@ -3,7 +3,9 @@ import { RuleField, RuleOperator, RuleAction } from '@prisma/client';
 
 type EmailCategory = string;
 import { prisma } from '../index';
-import { applySuggestions } from '../services/ruleEngine';
+import { applySuggestions, ruleCategory } from '../services/ruleEngine';
+import { isValidCategory, UNCATEGORIZED } from '../services/categories';
+import { markUnread } from '../services/mailService';
 
 const router = Router();
 
@@ -24,10 +26,47 @@ router.get('/', async (_req: Request, res: Response) => {
   }
 });
 
+// GET /api/rules/auto - is the automatic treatment of AGORA on?
+router.get('/auto', async (_req: Request, res: Response) => {
+  try {
+    const cfg = await prisma.appConfig.findUnique({ where: { id: 'singleton' }, select: { autoRulesOn: true, autoRulesSince: true } });
+    res.json({ on: cfg ? cfg.autoRulesOn : true, since: cfg?.autoRulesSince ?? null });
+  } catch (error) {
+    console.error('Error reading auto rules:', error);
+    res.status(500).json({ error: 'Failed to read auto rules' });
+  }
+});
+
+// PUT /api/rules/auto - body { on }: switching it on again only treats mail that arrives from now on
+router.put('/auto', async (req: Request, res: Response) => {
+  try {
+    const on = req.body?.on === true;
+    const data = on ? { autoRulesOn: true, autoRulesSince: new Date() } : { autoRulesOn: false };
+    const cfg = await prisma.appConfig.upsert({
+      where: { id: 'singleton' }, create: { id: 'singleton', ...data }, update: data,
+      select: { autoRulesOn: true, autoRulesSince: true },
+    });
+    res.json({ on: cfg.autoRulesOn, since: cfg.autoRulesSince });
+  } catch (error) {
+    console.error('Error saving auto rules:', error);
+    res.status(500).json({ error: 'Failed to save auto rules' });
+  }
+});
+
 // POST /api/rules - Create a rule
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { field, operator, value, action, confidence } = req.body;
+    const { field, operator, value, confidence } = req.body;
+    let { action } = req.body;
+    // New rules give any priority (category); the old action column keeps a valid value
+    const category: string | null = typeof req.body?.category === 'string' ? req.body.category : null;
+    if (category !== null) {
+      if (category === UNCATEGORIZED || !(await isValidCategory(category))) {
+        res.status(400).json({ error: 'Prioridade inválida' });
+        return;
+      }
+      action = (Object.values(RuleAction) as string[]).includes(category) ? category : 'TODO';
+    }
 
     // Validate field
     if (!field || !Object.values(RuleField).includes(field)) {
@@ -64,7 +103,7 @@ router.post('/', async (req: Request, res: Response) => {
 
     // Check for duplicate rule
     const existing = await prisma.rule.findFirst({
-      where: { field, operator, value: value.trim(), action },
+      where: { field, operator, value: value.trim(), ...(category !== null ? { category } : { action }) },
     });
 
     if (existing) {
@@ -81,6 +120,7 @@ router.post('/', async (req: Request, res: Response) => {
         operator,
         value: value.trim(),
         action,
+        category,
         confidence: confidence ? Math.min(100, Math.max(1, confidence)) : 100,
       },
     });
@@ -176,7 +216,7 @@ router.post('/preview-apply', async (_req: Request, res: Response) => {
         ruleMap.set(rule.id, {
           rule,
           emails: [],
-          action: rule.action,
+          action: ruleCategory(rule), // the priority it gives
         });
       }
 
@@ -287,6 +327,7 @@ router.get('/applications/recent', async (_req: Request, res: Response) => {
       where: {
         acknowledgedAt: null,
         reverted: false,
+        auto: false, // the automatic ones have their own view (AGORA tratados)
       },
       orderBy: { appliedAt: 'desc' },
       take: 200,
@@ -341,24 +382,47 @@ router.post('/applications/:id/revert', async (req: Request, res: Response) => {
       return;
     }
 
-    // Restore previous category
-    await prisma.email.update({
-      where: { id: application.emailId },
-      data: {
-        category: application.previousCategory,
-        categorySetAt: new Date(),
-      },
-    });
+    // Restore previous category (and unread, when the priority had marked it as read)
+    const email = await prisma.email.findUnique({ where: { id: application.emailId } });
+    let unreadFailed = false;
+    if (email) {
+      if (application.markedRead && email.isRead) {
+        try { await markUnread(email.accountId, email.externalId); }
+        catch (e: any) { unreadFailed = true; console.error('Error marking as unread (revert):', e?.message); }
+      }
+      await prisma.email.update({
+        where: { id: application.emailId },
+        data: {
+          category: application.previousCategory,
+          categorySetAt: application.previousCategory === UNCATEGORIZED ? null : new Date(),
+          ...(application.markedRead && !unreadFailed ? { isRead: false } : {}),
+        },
+      });
+    }
 
     await prisma.ruleApplication.update({
       where: { id },
       data: { reverted: true, revertedAt: new Date() },
     });
 
-    res.json({ message: 'Reverted successfully' });
+    res.json({ message: 'Reverted successfully', unreadFailed });
   } catch (error) {
     console.error('Error reverting application:', error);
     res.status(500).json({ error: 'Failed to revert application' });
+  }
+});
+
+// POST /api/rules/applications/acknowledge-auto - clear the AGORA tratados list (keeps the treatment)
+router.post('/applications/acknowledge-auto', async (_req: Request, res: Response) => {
+  try {
+    const result = await prisma.ruleApplication.updateMany({
+      where: { acknowledgedAt: null, auto: true },
+      data: { acknowledgedAt: new Date() },
+    });
+    res.json({ acknowledged: result.count });
+  } catch (error) {
+    console.error('Error acknowledging auto applications:', error);
+    res.status(500).json({ error: 'Failed to acknowledge' });
   }
 });
 
@@ -366,7 +430,7 @@ router.post('/applications/:id/revert', async (req: Request, res: Response) => {
 router.post('/applications/acknowledge', async (_req: Request, res: Response) => {
   try {
     const result = await prisma.ruleApplication.updateMany({
-      where: { acknowledgedAt: null },
+      where: { acknowledgedAt: null, auto: false },
       data: { acknowledgedAt: new Date() },
     });
     res.json({ acknowledged: result.count });

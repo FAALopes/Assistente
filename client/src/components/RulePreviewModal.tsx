@@ -1,6 +1,7 @@
 import { Modal, Tag, Collapse, List, Button, Space, Typography, Empty } from 'antd';
 import { CheckOutlined, CloseOutlined } from '@ant-design/icons';
 import type { RulePreviewResult, RulePreviewMatch } from '../types';
+import { useCategories, ColoredTag } from '../categories';
 
 const { Text } = Typography;
 
@@ -48,14 +49,18 @@ function RulePreviewModal({ open, data, loading, onApply, onCancel }: RulePrevie
   const matches = data?.matches || [];
   const totalMatched = data?.totalMatched || 0;
 
+  const categories = useCategories();
+  const priorityTag = (key: string) => {
+    const c = categories.find((x) => x.key === key);
+    return c ? <ColoredTag name={c.name} color={c.color} />
+      : <Tag color={actionColors[key] || 'default'}>{actionLabels[key] || key}</Tag>;
+  };
   const collapseItems = matches.map((match, index) => ({
     key: String(index),
     label: (
       <Space>
         <Text strong>{ruleDescription(match)}</Text>
-        <Tag color={actionColors[match.action] || 'default'}>
-          {actionLabels[match.action] || match.action}
-        </Tag>
+        {priorityTag(match.action)}
         <Tag>{match.count} email{match.count !== 1 ? 's' : ''}</Tag>
       </Space>
     ),

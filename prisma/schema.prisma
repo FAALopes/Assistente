@@ -138,6 +138,7 @@ model Email {
   riskLevel      String?       // phishing check: NONE | MEDIUM | HIGH | SAFE (the user said it is fine)
   riskReasons    Json?
   riskCheckedAt  DateTime?
+  autoRuledAt    DateTime?     // automatic rules already looked at it (never again, even after a revert)
   createdAt      DateTime      @default(now())
 
   @@index([accountId])
@@ -184,6 +185,7 @@ model Rule {
   operator     RuleOperator
   value        String
   action       RuleAction
+  category     String?      // priority it gives (Category.key); null = from action (old rules)
   confidence   Int          @default(100)
   timesApplied Int          @default(0)
   createdAt    DateTime     @default(now())
@@ -195,6 +197,8 @@ model AppConfig {
   id                   String   @id @default("singleton")
   azureClientSecret    String?
   azureClientSecretUpdatedAt DateTime?
+  autoRulesOn          Boolean  @default(true)  // rules applied on their own to mail arriving in AGORA
+  autoRulesSince       DateTime? @default(now()) // only mail that arrived after this
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
@@ -284,11 +288,15 @@ model RuleApplication {
   newCategory      String
   appliedAt        DateTime      @default(now())
   reverted         Boolean       @default(false)
+  auto             Boolean       @default(false) // applied on its own to mail arriving in AGORA
+  markedRead       Boolean       @default(false) // the priority also marked it as read
   revertedAt       DateTime?
   acknowledgedAt   DateTime?
 
   @@index([acknowledgedAt])
   @@index([appliedAt])
+  @@index([emailId])
+  @@index([auto])
   @@map("rule_applications")
 }
 

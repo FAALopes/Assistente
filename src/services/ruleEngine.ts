@@ -14,7 +14,7 @@ export interface EmailSuggestion {
 /**
  * Check if a single rule matches an email.
  */
-function ruleMatchesEmail(rule: Rule, email: Email): boolean {
+export function ruleMatchesEmail(rule: Rule, email: Email): boolean {
   let fieldValue = '';
 
   switch (rule.field) {
@@ -61,6 +61,18 @@ function actionToCategory(action: RuleAction): EmailCategory {
   }
 }
 
+/** The priority a rule gives: its own category, or (old rules) the one of its action. */
+export function ruleCategory(rule: Rule): EmailCategory {
+  return rule.category || actionToCategory(rule.action);
+}
+
+/** "De contém \"x\"" */
+export function ruleText(rule: Pick<Rule, 'field' | 'operator' | 'value'>): string {
+  const f = rule.field === 'FROM' ? 'De' : rule.field === 'SUBJECT' ? 'Assunto' : 'Corpo';
+  const o = rule.operator === 'CONTAINS' ? 'contém' : rule.operator === 'EQUALS' ? 'é igual a' : 'começa com';
+  return `${f} ${o} "${rule.value}"`;
+}
+
 /**
  * Apply all rules to a list of emails and return suggestions.
  */
@@ -76,7 +88,7 @@ export function applySuggestions(emails: Email[], rules: Rule[]): EmailSuggestio
 
     for (const rule of sortedRules) {
       if (ruleMatchesEmail(rule, email)) {
-        const category = actionToCategory(rule.action);
+        const category = ruleCategory(rule);
 
         let reason = '';
         switch (rule.field) {

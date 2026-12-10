@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { RuleAction } from '@prisma/client';
 import { isValidCategory, listCategories, categoryMarksRead } from '../services/categories';
+import { ruleText } from '../services/ruleEngine';
 
 // Priorities ticked "marcar como lido": the email is marked as read on the server and here.
 // Best effort: a mailbox that fails does not undo the priority.
@@ -81,6 +82,15 @@ router.get('/', async (req: Request, res: Response) => {
       where.AND = [{ OR: pairs.length > 0 ? pairs : [{ id: '__none__' }] }, { category: 'UNCATEGORIZED' }];
     }
 
+    // "AGORA tratados": mail the automatic rules took out of AGORA (not reverted, not cleared)
+    const isAutoView = req.query.agoraTratados === '1' || req.query.agoraTratados === 'true';
+    if (isAutoView) {
+      const apps = await prisma.ruleApplication.findMany({
+        where: { auto: true, reverted: false, acknowledgedAt: null }, select: { emailId: true },
+      });
+      where.id = { in: apps.map((a) => a.emailId) };
+    }
+
     // "TRATAR": mail already categorised (read or not) sitting in the inbox of every mailbox
     if (req.query.tratar === '1' || req.query.tratar === 'true') {
       const ids = (await prisma.emailAccount.findMany({ select: { id: true } })).map((a) => a.id);
@@ -115,7 +125,7 @@ router.get('/', async (req: Request, res: Response) => {
     const direction = sortOrder === 'ascend' ? 'asc' : 'desc';
     // AGORA and SPAM group the mail by mailbox, in the same order as the accounts in the sidebar
     // (unless the user sorted by a column)
-    const isAgora = ['inboxes', 'spam', 'agora', 'tratar'].some((k) => req.query[k] === '1' || req.query[k] === 'true');
+    const isAgora = ['inboxes', 'spam', 'agora', 'tratar', 'agoraTratados'].some((k) => req.query[k] === '1' || req.query[k] === 'true');
     const orderBy: any = isAgora && !sortField
       ? [{ account: { sortOrder: 'asc' } }, { account: { createdAt: 'desc' } }, { receivedAt: 'desc' }]
       : { [field]: direction };
@@ -146,6 +156,26 @@ router.get('/', async (req: Request, res: Response) => {
         prisma.email.findMany({ where, orderBy, take: limitNum, skip, include }),
         prisma.email.count({ where }),
       ]);
+    }
+
+    // AGORA tratados: each row says which rule treated it, for the revert button
+    if (isAutoView && emails.length > 0) {
+      const apps = await prisma.ruleApplication.findMany({
+        where: { auto: true, reverted: false, acknowledgedAt: null, emailId: { in: emails.map((e: any) => e.id) } },
+        orderBy: { appliedAt: 'desc' },
+      });
+      const rules = new Map((await prisma.rule.findMany({ where: { id: { in: [...new Set(apps.map((a) => a.ruleId))] } } })).map((r) => [r.id, r]));
+      const byEmail = new Map<string, typeof apps[0]>();
+      for (const a of apps) if (!byEmail.has(a.emailId)) byEmail.set(a.emailId, a);
+      emails = emails.map((e: any) => {
+        const a = byEmail.get(e.id);
+        if (!a) return e;
+        const r = rules.get(a.ruleId);
+        return { ...e, autoRule: {
+          applicationId: a.id, rule: r ? ruleText(r) : '(regra apagada)', newCategory: a.newCategory,
+          markedRead: a.markedRead, appliedAt: a.appliedAt,
+        } };
+      });
     }
 
     res.json({

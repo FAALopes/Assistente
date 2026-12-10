@@ -59,6 +59,8 @@ export interface Email {
   /** Phishing check: NONE | MEDIUM | HIGH | SAFE (the user said it is fine); null = not analysed yet */
   riskLevel?: string | null;
   riskReasons?: string[] | null;
+  /** AGORA tratados view only: the automatic rule that treated it */
+  autoRule?: { applicationId: string; rule: string; newCategory: string; markedRead: boolean; appliedAt: string };
   createdAt: string;
   account?: {
     id: string;
@@ -113,6 +115,7 @@ export interface Rule {
   operator: 'CONTAINS' | 'EQUALS' | 'STARTS_WITH';
   value: string;
   action: 'DELETE' | 'TODO' | 'SAVE_LATER' | 'SAVE_ONEDRIVE';
+  category?: string | null; // priority it gives; null = from action (old rules)
   confidence: number;
   timesApplied: number;
   createdAt: string;
@@ -133,6 +136,7 @@ export interface EmailFilters {
   inboxes?: boolean; // all mail in the inbox of every mailbox
   agora?: boolean; // unread, uncategorised mail in the inbox of every mailbox
   tratar?: boolean; // categorised mail in the inbox of every mailbox
+  agoraTratados?: boolean; // mail the automatic rules took out of AGORA
   spam?: boolean; // junk folder of every mailbox
   page?: number;
   limit?: number;

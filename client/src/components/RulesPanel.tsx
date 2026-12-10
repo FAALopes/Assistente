@@ -13,13 +13,15 @@ import {
   Popconfirm,
   message,
   Empty,
+  Switch,
 } from 'antd';
 import {
   DeleteOutlined,
   PlusOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
-import { getRules, createRule, deleteRule } from '../api';
+import { getRules, createRule, deleteRule, getAutoRules, setAutoRules } from '../api';
+import { useCategories, ColoredTag } from '../categories';
 import type { Rule } from '../types';
 
 const { Text, Title } = Typography;
@@ -60,6 +62,25 @@ function RulesPanel({ open, onClose }: RulesPanelProps) {
   const [loading, setLoading] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [form] = Form.useForm();
+  const categories = useCategories();
+  const [auto, setAuto] = useState<{ on: boolean; since: string | null } | null>(null);
+
+  useEffect(() => {
+    if (open) getAutoRules().then(setAuto).catch(() => message.error('Erro ao ler o tratamento automático'));
+  }, [open]);
+
+  const toggleAuto = async (on: boolean) => {
+    try { setAuto(await setAutoRules(on)); }
+    catch { message.error('Erro ao guardar'); }
+  };
+
+  // Priority a rule gives (old rules: from their action)
+  const ruleTag = (rule: Rule) => {
+    const key = rule.category || rule.action;
+    const c = categories.find((x) => x.key === key);
+    return c ? <ColoredTag name={c.name} color={c.color} />
+      : <Tag color={actionColors[rule.action]}>{actionLabels[rule.action] || key}</Tag>;
+  };
 
   const fetchRules = useCallback(async () => {
     setLoading(true);
@@ -122,6 +143,21 @@ function RulesPanel({ open, onClose }: RulesPanelProps) {
         </Button>
       }
     >
+      <div style={{ background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 8, padding: '10px 12px', marginBottom: 16 }}>
+        <Space align="start">
+          <Switch checked={!!auto?.on} loading={auto === null} onChange={toggleAuto} />
+          <div>
+            <Text strong>Tratamento automático</Text>
+            <div style={{ fontSize: 12, color: '#8c8c8c' }}>
+              As regras aplicam-se sozinhas aos emails que chegam ao AGORA (não aos que já lá estavam).
+              Os tratados ficam em <b>AGORA tratados</b>, onde se podem reverter.
+              Emails com aviso de fraude nunca são tratados.
+              {auto?.on && auto.since && <> Ligado desde {new Date(auto.since).toLocaleString('pt-PT')}.</>}
+            </div>
+          </div>
+        </Space>
+      </div>
+
       {showForm && (
         <div style={{ marginBottom: 24 }}>
           <Title level={5}>Criar nova regra</Title>
@@ -166,18 +202,17 @@ function RulesPanel({ open, onClose }: RulesPanelProps) {
               <Input placeholder="Ex: newsletter@exemplo.com" />
             </Form.Item>
             <Form.Item
-              name="action"
-              label="Acao"
-              rules={[{ required: true, message: 'Selecione uma acao' }]}
+              name="category"
+              label="Prioridade a dar"
+              rules={[{ required: true, message: 'Selecione a prioridade' }]}
             >
               <Select
-                placeholder="O que fazer com os emails"
-                options={[
-                  { value: 'DELETE', label: 'Apagar' },
-                  { value: 'TODO', label: 'Tratar depois' },
-                  { value: 'SAVE_LATER', label: 'Guardar' },
-                  { value: 'SAVE_ONEDRIVE', label: 'Guardar no OneDrive' },
-                ]}
+                placeholder="Prioridade"
+                listHeight={400}
+                options={categories.filter((c) => c.key !== 'UNCATEGORIZED').map((c) => ({
+                  value: c.key,
+                  label: <ColoredTag name={c.name} color={c.color} />,
+                }))}
               />
             </Form.Item>
             <Space>
@@ -241,9 +276,7 @@ function RulesPanel({ open, onClose }: RulesPanelProps) {
                 <Text strong>
                   {fieldLabels[rule.field]} {operatorLabels[rule.operator]}
                 </Text>
-                <Tag color={actionColors[rule.action]}>
-                  {actionLabels[rule.action]}
-                </Tag>
+                {ruleTag(rule)}
               </div>
               <Text code style={{ fontSize: 12 }}>
                 {rule.value}

@@ -103,8 +103,8 @@ export async function createImapAccount(p: ImapCreateParams): Promise<EmailAccou
 export async function getEmails(
   params?: EmailFilters,
 ): Promise<PaginatedResponse<Email>> {
-  const { inboxes, spam, agora, tratar, ...rest0 } = params || {};
-  const rest: Record<string, unknown> = { ...rest0, ...(spam ? { spam: 1 } : {}), ...(agora ? { agora: 1 } : {}), ...(tratar ? { tratar: 1 } : {}) };
+  const { inboxes, spam, agora, tratar, agoraTratados, ...rest0 } = params || {};
+  const rest: Record<string, unknown> = { ...rest0, ...(agoraTratados ? { agoraTratados: 1 } : {}), ...(spam ? { spam: 1 } : {}), ...(agora ? { agora: 1 } : {}), ...(tratar ? { tratar: 1 } : {}) };
   const { data } = await api.get<PaginatedResponse<Email>>('/api/emails', {
     params: inboxes ? { ...rest, inboxes: 1 } : rest,
   });
@@ -187,7 +187,7 @@ export async function getRules(): Promise<Rule[]> {
 }
 
 export async function createRule(
-  rule: Omit<Rule, 'id' | 'appliedCount' | 'createdAt' | 'updatedAt'>,
+  rule: Partial<Omit<Rule, 'id' | 'createdAt'>>,
 ): Promise<Rule> {
   const { data } = await api.post<Rule>('/api/rules', rule);
   return data;
@@ -252,8 +252,24 @@ export async function getRecentApplications(): Promise<RecentApplicationsResult>
   return data;
 }
 
-export async function revertApplication(id: string): Promise<void> {
-  await api.post(`/api/rules/applications/${id}/revert`);
+export async function revertApplication(id: string): Promise<{ unreadFailed?: boolean }> {
+  const { data } = await api.post(`/api/rules/applications/${id}/revert`);
+  return data || {};
+}
+
+export async function acknowledgeAutoApplications(): Promise<{ acknowledged: number }> {
+  const { data } = await api.post<{ acknowledged: number }>('/api/rules/applications/acknowledge-auto');
+  return data;
+}
+
+export async function getAutoRules(): Promise<{ on: boolean; since: string | null }> {
+  const { data } = await api.get('/api/rules/auto');
+  return data;
+}
+
+export async function setAutoRules(on: boolean): Promise<{ on: boolean; since: string | null }> {
+  const { data } = await api.put('/api/rules/auto', { on });
+  return data;
 }
 
 export async function acknowledgeApplications(): Promise<{ acknowledged: number }> {
