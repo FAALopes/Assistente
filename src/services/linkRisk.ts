@@ -101,7 +101,10 @@ function linksOf(content: string, isHtml: boolean): Link[] {
     while ((m = re.exec(content)) && out.length < 400) {
       const host = hostOf(decode(m[1] ?? m[2] ?? m[3] ?? ''));
       if (!host) continue;
-      out.push({ host, text: decode((m[4] || '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim() });
+      const text = decode((m[4] || '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+      // A phone number in a signature that Outlook turned into a link ("http://6.190.154.105/")
+      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) && /^[+\d\s().\-/]{6,}$/.test(text)) continue;
+      out.push({ host, text });
     }
   } else {
     for (const u of content.match(/https?:\/\/[^\s<>"')\]]+/gi) || []) {
