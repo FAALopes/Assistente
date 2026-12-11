@@ -355,3 +355,12 @@ model ClaudeFile {
   @@index([requestId])
   @@map("claude_files")
 }
+
+// Addresses the user has sent mail to: suggested while typing in To / Cc
+model UsedAddress {
+  address    String   @id // lower case
+  timesUsed  Int      @default(1)
+  lastUsedAt DateTime @default(now())
+
+  @@map("used_addresses")
+}

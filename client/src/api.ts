@@ -603,3 +603,13 @@ export async function deleteSenderLogin(id: string): Promise<void> {
 export async function markEmailRead(id: string, manual = false): Promise<void> {
   await api.post(`/api/emails/${id}/read`, manual ? { manual: true } : {});
 }
+
+// Addresses mail was sent to before (suggested in To / Cc)
+export async function getUsedAddresses(): Promise<string[]> {
+  const { data } = await api.get<string[]>('/api/emails/used-addresses');
+  return data;
+}
+
+export async function forgetUsedAddress(address: string): Promise<void> {
+  await api.delete(`/api/emails/used-addresses/${encodeURIComponent(address)}`);
+}

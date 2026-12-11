@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Input, Select, Spin, Tooltip, message } from 'antd';
+import { Modal, Input, Spin, Tooltip, message } from 'antd';
 import {
   BoldOutlined, ItalicOutlined, UnderlineOutlined, StrikethroughOutlined,
   UnorderedListOutlined, OrderedListOutlined, FontColorsOutlined, HighlightOutlined, ClearOutlined, PaperClipOutlined,
 } from '@ant-design/icons';
-import { getComposeDefaults, sendComposed, getEmailBody, getEmailAttachments, type MailAttachment } from '../api';
+import { getComposeDefaults, sendComposed, getEmailBody, getEmailAttachments, getUsedAddresses, forgetUsedAddress, type MailAttachment } from '../api';
+import AddressInput from './AddressInput';
 import type { Email } from '../types';
 
 export type ComposeMode = 'reply' | 'replyAll' | 'forward';
@@ -49,6 +50,12 @@ function ComposeModal({ email, mode, onClose, onSent }: Props) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState<string[]>([]);
   const [cc, setCc] = useState<string[]>([]);
+  const [known, setKnown] = useState<string[]>([]); // addresses used before
+  const forget = (a: string) => {
+    forgetUsedAddress(a)
+      .then(() => setKnown((l) => l.filter((x) => x !== a)))
+      .catch(() => message.error('Erro ao esquecer o endereço'));
+  };
   const [subject, setSubject] = useState('');
   const editorRef = useRef<HTMLDivElement>(null);
   const [original, setOriginal] = useState<string | null>(null); // srcDoc of the quoted message
@@ -58,6 +65,7 @@ function ComposeModal({ email, mode, onClose, onSent }: Props) {
 
   useEffect(() => {
     if (!email || !mode) return;
+    getUsedAddresses().then(setKnown).catch(() => { /* no suggestions */ });
     setTo([]); setCc([]); setSubject(''); setFrom(''); setPalette(null);
     if (editorRef.current) editorRef.current.innerHTML = '';
     setOriginal(null); setAtts([]);
@@ -117,13 +125,12 @@ function ComposeModal({ email, mode, onClose, onSent }: Props) {
         <div style={row}><span style={label}>De</span><span style={{ fontSize: 13 }}>{from}</span></div>
         <div style={row}>
           <span style={label}>Para</span>
-          <Select mode="tags" open={false} suffixIcon={null} style={{ flex: 1 }} value={to} onChange={setTo}
-            tokenSeparators={[',', ';', ' ']} placeholder="Endereços (Enter, vírgula ou espaço para separar)" />
+          <AddressInput value={to} onChange={setTo} known={known} exclude={[...to, ...cc]} onForget={forget}
+            placeholder="Endereços (Enter, vírgula ou espaço para separar)" />
         </div>
         <div style={row}>
           <span style={label}>Cc</span>
-          <Select mode="tags" open={false} suffixIcon={null} style={{ flex: 1 }} value={cc} onChange={setCc}
-            tokenSeparators={[',', ';', ' ']} />
+          <AddressInput value={cc} onChange={setCc} known={known} exclude={[...to, ...cc]} onForget={forget} />
         </div>
         <div style={row}>
           <span style={label}>Assunto</span>

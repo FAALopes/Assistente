@@ -447,6 +447,28 @@ router.post('/:id/read', async (req: Request, res: Response) => {
 const MODES = ['reply', 'replyAll', 'forward'];
 const ADDR = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
 
+// GET /api/emails/used-addresses - addresses mail was sent to, most recent first
+router.get('/used-addresses', async (_req: Request, res: Response) => {
+  try {
+    const rows = await prisma.usedAddress.findMany({ orderBy: [{ lastUsedAt: 'desc' }, { timesUsed: 'desc' }], take: 2000 });
+    res.json(rows.map((r) => r.address));
+  } catch (e: any) {
+    console.error('Error listing used addresses:', e?.message);
+    res.status(500).json({ error: 'Failed to list addresses' });
+  }
+});
+
+// DELETE /api/emails/used-addresses/:address - stop suggesting an address
+router.delete('/used-addresses/:address', async (req: Request, res: Response) => {
+  try {
+    await prisma.usedAddress.deleteMany({ where: { address: String(req.params.address).toLowerCase() } });
+    res.json({ ok: true });
+  } catch (e: any) {
+    console.error('Error forgetting address:', e?.message);
+    res.status(500).json({ error: 'Failed to forget address' });
+  }
+});
+
 // GET /api/emails/:id/compose?mode=reply|replyAll|forward - recipients and subject to prefill
 router.get('/:id/compose', async (req: Request, res: Response) => {
   try {
@@ -483,6 +505,14 @@ router.post('/:id/send', async (req: Request, res: Response) => {
       console.error('Send error:', e?.message);
       res.status(502).json({ error: `Não foi enviado: ${e?.message || 'erro'}` });
       return;
+    }
+    // Remember the recipients, to suggest them next time
+    for (const address of new Set([...to, ...cc].map((a) => a.toLowerCase()))) {
+      await prisma.usedAddress.upsert({
+        where: { address },
+        create: { address },
+        update: { timesUsed: { increment: 1 }, lastUsedAt: new Date() },
+      }).catch((e) => console.error('Error remembering address:', e?.message));
     }
     // The message went through Drafts on its way out: a sync that ran meanwhile leaves the draft
     // listed and Sent without the new message. Sync this mailbox again once the send has settled
