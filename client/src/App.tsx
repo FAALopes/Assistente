@@ -33,6 +33,7 @@ import EmailActionsPanel from './components/EmailActionsPanel';
 import ConfigPanel from './components/ConfigPanel';
 import CategoriesPanel from './components/CategoriesPanel';
 import { reloadCategories } from './categories';
+import { getViewCounts, type ViewCounts } from './api';
 import { getAccounts, getEmails, getFoldersByAccount, syncEmails, getSyncStatus, getLatestSyncJob, cancelSyncJob, getSuggestions, deleteEmail, markEmailRead, previewRuleApplication, applyRules, getRecentApplications, logout } from './api';
 import type {
   EmailAccount,
@@ -118,6 +119,18 @@ function App() {
     }
   }, []);
 
+  // How many emails each view button holds; refreshed with every list load and once a minute
+  const [counts, setCounts] = useState<ViewCounts | null>(null);
+  const refreshCounts = useCallback(() => { getViewCounts().then(setCounts).catch(() => {}); }, []);
+  useEffect(() => {
+    refreshCounts();
+    const t = setInterval(refreshCounts, 60_000);
+    return () => clearInterval(t);
+  }, [refreshCounts]);
+  const badge = (n?: number) => (n == null ? null : (
+    <span style={{ marginLeft: 6, fontWeight: 400, opacity: 0.75 }}>{n.toLocaleString('pt-PT')}</span>
+  ));
+
   const fetchSeq = useRef(0); // only the latest request may fill the list
   const fetchEmails = useCallback(async () => {
     const seq = ++fetchSeq.current;
@@ -127,12 +140,13 @@ function App() {
       if (seq !== fetchSeq.current) return;
       setEmails(result.data);
       setTotal(result.total);
+      refreshCounts();
     } catch {
       if (seq === fetchSeq.current) message.error('Erro ao carregar emails');
     } finally {
       if (seq === fetchSeq.current) setLoading(false);
     }
-  }, [filters]);
+  }, [filters, refreshCounts]);
 
   // Changing view empties the list at once, with the click; the new mail fills it when it arrives
   const clearList = () => {
@@ -557,7 +571,7 @@ function App() {
                   handleFilterChange({ agora: true, tratar: undefined, inboxes: undefined, spam: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
-                AGORA
+                AGORA{badge(counts?.agora)}
               </Button>
             </Tooltip>
             <Tooltip title="Emails que as regras tiraram sozinhas do AGORA; aqui podes reverter">
@@ -571,7 +585,7 @@ function App() {
                   handleFilterChange({ agoraTratados: true, agora: undefined, tratar: undefined, inboxes: undefined, spam: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
-                AGORA tratados
+                AGORA tratados{badge(counts?.agoraTratados)}
               </Button>
             </Tooltip>
             <Tooltip title="Já com prioridade, na caixa de entrada de todas as caixas">
@@ -585,7 +599,7 @@ function App() {
                   handleFilterChange({ tratar: true, agora: undefined, inboxes: undefined, spam: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
-                TRATAR
+                TRATAR{badge(counts?.tratar)}
               </Button>
             </Tooltip>
             <Tooltip title="Tudo o que ainda não tem prioridade, na caixa de entrada de todas as caixas">
@@ -600,7 +614,7 @@ function App() {
                   handleFilterChange({ inboxes: true, spam: undefined, agora: undefined, tratar: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
-                INBOXES
+                INBOXES{badge(counts?.inboxes)}
               </Button>
             </Tooltip>
             <Button
@@ -622,7 +636,7 @@ function App() {
                   handleFilterChange({ spam: true, inboxes: undefined, agora: undefined, tratar: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
-                SPAM
+                SPAM{badge(counts?.spam)}
               </Button>
             </Tooltip>
             <Button

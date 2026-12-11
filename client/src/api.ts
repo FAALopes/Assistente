@@ -111,6 +111,12 @@ export async function getEmails(
   return data;
 }
 
+export type ViewCounts = { agora: number; agoraTratados: number; tratar: number; inboxes: number; spam: number };
+export async function getViewCounts(): Promise<ViewCounts> {
+  const { data } = await api.get<ViewCounts>('/api/emails/counts');
+  return data;
+}
+
 export async function getFoldersByAccount(): Promise<FoldersByAccount> {
   const { data } = await api.get<FoldersByAccount>('/api/emails/folders');
   return data;

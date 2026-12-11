@@ -448,6 +448,32 @@ router.post('/:id/read', async (req: Request, res: Response) => {
 const MODES = ['reply', 'replyAll', 'forward'];
 const ADDR = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
 
+// GET /api/emails/counts - how many emails each view button holds (same rules as the list)
+router.get('/counts', async (_req: Request, res: Response) => {
+  try {
+    const ids = (await prisma.emailAccount.findMany({ select: { id: true } })).map((a) => a.id);
+    const none = [{ id: '__none__' }];
+    const inboxPairs = [...(await resolveFolderIdForAccounts(ids, 'inbox')).entries()].map(([accountId, folder]) => ({ accountId, folder }));
+    const junkPairs = [...(await resolveFolderIdForAccounts(ids, 'junkemail')).entries()].map(([accountId, folder]) => ({ accountId, folder }));
+    const inb = { OR: inboxPairs.length > 0 ? inboxPairs : none };
+    const spamOr = [...junkPairs, ...inboxPairs.map((p) => ({ ...p, riskLevel: 'HIGH' }))];
+    const apps = await prisma.ruleApplication.findMany({
+      where: { auto: true, reverted: false, acknowledgedAt: null }, select: { emailId: true },
+    });
+    const [agora, agoraTratados, tratar, inboxes, spam] = await Promise.all([
+      prisma.email.count({ where: { AND: [inb, { category: 'UNCATEGORIZED' }], isRead: false } }),
+      prisma.email.count({ where: { id: { in: [...new Set(apps.map((a) => a.emailId))] } } }),
+      prisma.email.count({ where: { AND: [inb, { category: { not: 'UNCATEGORIZED' } }] } }),
+      prisma.email.count({ where: { AND: [inb, { category: 'UNCATEGORIZED' }] } }),
+      prisma.email.count({ where: { OR: spamOr.length > 0 ? spamOr : none } }),
+    ]);
+    res.json({ agora, agoraTratados, tratar, inboxes, spam });
+  } catch (error) {
+    console.error('Error counting emails:', error);
+    res.status(500).json({ error: 'Failed to count emails' });
+  }
+});
+
 // GET /api/emails/used-addresses - addresses mail was sent to, most recent first
 router.get('/used-addresses', async (_req: Request, res: Response) => {
   try {
