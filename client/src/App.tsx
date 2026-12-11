@@ -114,18 +114,29 @@ function App() {
     }
   }, []);
 
+  const fetchSeq = useRef(0); // only the latest request may fill the list
   const fetchEmails = useCallback(async () => {
+    const seq = ++fetchSeq.current;
     setLoading(true);
     try {
       const result = await getEmails(filters);
+      if (seq !== fetchSeq.current) return;
       setEmails(result.data);
       setTotal(result.total);
     } catch {
-      message.error('Erro ao carregar emails');
+      if (seq === fetchSeq.current) message.error('Erro ao carregar emails');
     } finally {
-      setLoading(false);
+      if (seq === fetchSeq.current) setLoading(false);
     }
   }, [filters]);
+
+  // Changing view empties the list at once, with the click; the new mail fills it when it arrives
+  const clearList = () => {
+    fetchSeq.current++; // an answer still on its way belongs to the previous view
+    setEmails([]);
+    setTotal(0);
+    setLoading(true);
+  };
 
   // Categorising shows at once: the row changes (or leaves the view) before the server answers
   const handleCategoryLocal = useCallback((id: string, cat: EmailCategory) => {
@@ -299,6 +310,7 @@ function App() {
   };
 
   const handleFilterChange = (newFilters: Partial<EmailFilters>) => {
+    if (['agora', 'agoraTratados', 'tratar', 'inboxes', 'spam', 'account', 'folder'].some((k) => k in newFilters)) clearList();
     // Any other view (AGORA, a folder, an account...) leaves "AGORA tratados"
     const leavesAuto = !('agoraTratados' in newFilters)
       && ['agora', 'tratar', 'inboxes', 'spam', 'account', 'folder'].some((k) => k in newFilters);
@@ -526,7 +538,7 @@ function App() {
                 onClick={() => {
                   const on = tab === 'mail' && filters.agora;
                   setTab('mail');
-                  if (on) { fetchEmails(); return; }
+                  if (on) { clearList(); fetchEmails(); return; }
                   handleFilterChange({ agora: true, tratar: undefined, inboxes: undefined, spam: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
@@ -540,7 +552,7 @@ function App() {
                 onClick={() => {
                   const on = tab === 'mail' && filters.agoraTratados;
                   setTab('mail');
-                  if (on) { fetchEmails(); return; }
+                  if (on) { clearList(); fetchEmails(); return; }
                   handleFilterChange({ agoraTratados: true, agora: undefined, tratar: undefined, inboxes: undefined, spam: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
@@ -554,7 +566,7 @@ function App() {
                 onClick={() => {
                   const on = tab === 'mail' && filters.tratar;
                   setTab('mail');
-                  if (on) { fetchEmails(); return; }
+                  if (on) { clearList(); fetchEmails(); return; }
                   handleFilterChange({ tratar: true, agora: undefined, inboxes: undefined, spam: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
@@ -569,7 +581,7 @@ function App() {
                 onClick={() => {
                   const on = tab === 'mail' && filters.inboxes;
                   setTab('mail');
-                  if (on) { fetchEmails(); return; } // clicking again keeps the view and reloads it
+                  if (on) { clearList(); fetchEmails(); return; } // clicking again keeps the view and reloads it
                   handleFilterChange({ inboxes: true, spam: undefined, agora: undefined, tratar: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
@@ -591,7 +603,7 @@ function App() {
                 onClick={() => {
                   const on = tab === 'mail' && filters.spam;
                   setTab('mail');
-                  if (on) { fetchEmails(); return; } // clicking again keeps the view and reloads it
+                  if (on) { clearList(); fetchEmails(); return; } // clicking again keeps the view and reloads it
                   handleFilterChange({ spam: true, inboxes: undefined, agora: undefined, tratar: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
                 }}
               >
@@ -719,6 +731,7 @@ function App() {
                   onManageCategories={() => setCategoriesOpen(true)}
                   foldersByAccount={foldersByAccount}
                   compact={isMobile}
+                  loading={loading}
                   onMoved={() => {
                     fetchEmails();
                     fetchFolders();

@@ -51,6 +51,7 @@ interface EmailListProps {
   onMoved?: () => void;
   /** Phone: only sender, subject and date, no sideways scroll */
   compact?: boolean;
+  loading?: boolean;
 }
 
 function EmailList({
@@ -73,6 +74,7 @@ function EmailList({
   foldersByAccount,
   onMoved,
   compact,
+  loading,
 }: EmailListProps) {
   const categories = useCategories();
   const suggestionMap = new Map(
@@ -657,7 +659,7 @@ function EmailList({
           borderRadius: '0 0 8px 8px',
         }}
         locale={{
-          emptyText: 'Nenhum email encontrado',
+          emptyText: loading ? ' ' : 'Nenhum email encontrado',
           selectionAll: 'Selecionar todos',
         }}
       />
