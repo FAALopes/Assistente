@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Drawer, List, Button, Form, Input, Select, Tag, Space, Typography, Divider,
   Popconfirm, message, Empty, Switch, TreeSelect,
@@ -19,7 +19,7 @@ interface RulesPanelProps {
 
 const fieldLabels: Record<string, string> = { FROM: 'De', SUBJECT: 'Assunto', BODY: 'Corpo' };
 const operatorLabels: Record<string, string> = { CONTAINS: 'contém', EQUALS: 'é igual a', STARTS_WITH: 'começa com' };
-const SEP = '';
+const SEP = '\u0001'; // between account id and folder id
 
 function RulesPanel({ open, onClose, accounts, foldersByAccount }: RulesPanelProps) {
   const [rules, setRules] = useState<Rule[]>([]);
@@ -47,17 +47,21 @@ function RulesPanel({ open, onClose, accounts, foldersByAccount }: RulesPanelPro
     catch { message.error('Erro ao guardar'); }
   };
 
-  // Folder tree of every mailbox (a rule that moves only acts on mail of that mailbox)
-  const folderTree = accounts
+  // Folder tree of every mailbox (a rule that moves only acts on mail of that mailbox).
+  // Thousands of folders: built only while the form is open, and only when they change.
+  const needTree = open && showForm;
+  const folderTree = useMemo(() => (!needTree ? [] : accounts
     .filter((acc) => (foldersByAccount[acc.id] || []).length > 0)
     .map((acc) => {
       const folders = foldersByAccount[acc.id] || [];
       const ids = new Set(folders.map((f) => f.id));
+      const kids = new Map<string, typeof folders>();
+      for (const f of folders) if (f.parentId) kids.set(f.parentId, [...(kids.get(f.parentId) || []), f]);
       const node = (f: (typeof folders)[number]): any => ({
         value: `${acc.id}${SEP}${f.id}`,
         title: f.label,
         search: `${acc.email} ${f.path || f.label}`,
-        children: folders.filter((c) => c.parentId === f.id)
+        children: (kids.get(f.id) || [])
           .sort((x, y) => x.label.localeCompare(y.label, 'pt')).map(node),
       });
       return {
@@ -68,7 +72,7 @@ function RulesPanel({ open, onClose, accounts, foldersByAccount }: RulesPanelPro
         children: folders.filter((f) => !f.parentId || !ids.has(f.parentId))
           .sort((x, y) => x.label.localeCompare(y.label, 'pt')).map(node),
       };
-    });
+    })), [needTree, accounts, foldersByAccount]);
 
   const handleCreate = async (values: any) => {
     const [accountId, moveFolderId] = values.folder ? String(values.folder).split(SEP) : [undefined, undefined];

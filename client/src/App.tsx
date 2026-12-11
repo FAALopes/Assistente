@@ -1,7 +1,7 @@
 import SyncProgress from './components/SyncProgress';
 import ComposeModal, { type ComposeMode } from './components/ComposeModal';
 import { ReplyIcon, ReplyAllIcon, ForwardIcon } from './components/MailIcons';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Layout, Button, Typography, Space, message, Spin, Modal, Tooltip } from 'antd';
 import {
   DeleteOutlined,
@@ -93,8 +93,10 @@ function App() {
   const [collapsed, setCollapsed] = useState(() => window.innerWidth < 768);
 
   // Flatten folders for EmailList (unique by id)
-  const allFolders = Object.values(foldersByAccount).flat()
-    .filter((f, i, arr) => arr.findIndex(x => x.id === f.id) === i);
+  const allFolders = useMemo(() => {
+    const seen = new Set<string>();
+    return Object.values(foldersByAccount).flat().filter((f) => !seen.has(f.id) && !!seen.add(f.id));
+  }, [foldersByAccount]);
 
   const fetchAccounts = useCallback(async () => {
     try {

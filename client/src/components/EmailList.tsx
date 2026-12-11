@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { Table, Tag, Input, Select, Space, Button, Modal, TreeSelect, Tooltip, Popconfirm, message } from 'antd';
 import {
   LoginOutlined, LinkOutlined,
@@ -502,10 +502,10 @@ function EmailList({
     label: cat.name,
   }));
 
-  const folderOptions = folders.map((f) => ({
+  const folderOptions = useMemo(() => folders.map((f) => ({
     value: f.id,
     label: `${f.label} (${f.count})`,
-  }));
+  })), [folders]);
 
   const accountOptions = accounts.map((a) => ({
     value: a.id,
