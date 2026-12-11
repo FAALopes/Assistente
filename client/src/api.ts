@@ -482,7 +482,7 @@ export async function deleteArchiveRule(id: string): Promise<void> {
 
 export interface EmailRisk { level: string; reasons: string[] }
 
-export async function getEmailBody(emailId: string): Promise<{ contentType: 'html' | 'text'; content: string; risk?: EmailRisk | null }> {
+export async function getEmailBody(emailId: string): Promise<{ contentType: 'html' | 'text'; content: string; risk?: EmailRisk | null; to?: string[]; cc?: string[] }> {
   const { data } = await api.get(`/api/emails/${emailId}/body`);
   return data;
 }

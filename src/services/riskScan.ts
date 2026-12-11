@@ -7,7 +7,7 @@ import { analyseEmail, RiskResult } from './linkRisk';
 // Phishing check of the emails (see linkRisk.ts). The mail in the inbox and junk folders is checked
 // after each sync (a batch at a time, newest first); any other email is checked when it is opened.
 
-export type MailBody = { contentType: 'html' | 'text'; content: string };
+export type MailBody = { contentType: 'html' | 'text'; content: string; to?: string[]; cc?: string[] };
 
 const SCAN_BATCH = 150;
 

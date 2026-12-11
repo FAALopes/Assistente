@@ -350,9 +350,13 @@ export interface DeltaResult {
  * Delta sync for a folder: returns only changes since last deltaLink.
  * On first call (no previous deltaLink) returns current state + a new deltaLink.
  */
-export async function fetchMessageBody(accessToken: string, messageId: string): Promise<{ contentType: 'html' | 'text'; content: string; subject?: string }> {
+export async function fetchMessageBody(accessToken: string, messageId: string): Promise<{ contentType: 'html' | 'text'; content: string; subject?: string; to: string[]; cc: string[] }> {
   const client = createGraphClient(accessToken);
-  const msg: any = await client.api(`/me/messages/${messageId}`).select('id,subject,body').get();
+  const msg: any = await client.api(`/me/messages/${messageId}`).select('id,subject,body,toRecipients,ccRecipients').get();
+  const people = (l: any[]) => (l || []).map((r) => {
+    const { name, address } = r?.emailAddress || {};
+    return name && address && name.toLowerCase() !== address.toLowerCase() ? `${name} <${address}>` : address || name || '';
+  }).filter(Boolean);
   const body = msg?.body || {};
   const isHtml = (body.contentType || '').toLowerCase() === 'html';
   let content: string = body.content || '';
@@ -378,6 +382,8 @@ export async function fetchMessageBody(accessToken: string, messageId: string): 
     contentType: isHtml ? 'html' : 'text',
     content,
     subject: msg?.subject || undefined,
+    to: people(msg?.toRecipients),
+    cc: people(msg?.ccRecipients),
   };
 }
 

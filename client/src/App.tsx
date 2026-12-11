@@ -80,6 +80,8 @@ function App() {
   const isJunkFolder = !!filters.spam || (!!filters.folder
     && Object.values(foldersByAccount).flat().some((f) => f.id === filters.folder && f.wellKnownName === 'junkemail'));
   const [previewEmail, setPreviewEmail] = useState<Email | null>(null);
+  // Full To/Cc of the open email (the list only knows the first To)
+  const [recipients, setRecipients] = useState<{ id: string; to: string[]; cc: string[] } | null>(null);
   const [popupOpen, setPopupOpen] = useState(false); // open email shown in a maximised window (double click)
   const [syncAuto, setSyncAuto] = useState(false);
   const [composeMode, setComposeMode] = useState<ComposeMode | null>(null);
@@ -451,14 +453,25 @@ function App() {
                   </div>
                   <div style={{ marginBottom: 8, fontSize: 12, color: '#595959', lineHeight: 1.5 }}>
                     <div><strong>De:</strong> {previewEmail.from === 'unknown' ? '(sem remetente — nota/rascunho)' : previewEmail.from}</div>
-                    {previewEmail.to && <div><strong>Para:</strong> {previewEmail.to}</div>}
+                    {(() => {
+                      const r = recipients?.id === previewEmail.id ? recipients : null;
+                      const to = r?.to.length ? r.to.join('; ') : previewEmail.to;
+                      const box = { maxHeight: 72, overflowY: 'auto', overflowWrap: 'anywhere' } as const;
+                      return (
+                        <>
+                          {to && <div style={box}><strong>Para:</strong> {to}</div>}
+                          {!!r?.cc.length && <div style={box}><strong>Cc:</strong> {r.cc.join('; ')}</div>}
+                        </>
+                      );
+                    })()}
                     <div><strong>Data:</strong> {new Date(previewEmail.receivedAt).toLocaleString('pt-PT')}</div>
                   </div>
                   {previewEmail.hasAttachments && (
                     <SaveAttachmentsSection key={previewEmail.id} email={previewEmail} />
                   )}
                   <div style={{ borderTop: '1px solid #f0f0f0', paddingTop: 10 }}>
-                    <EmailBody emailId={previewEmail.id} fallbackPreview={previewEmail.bodyPreview} onRisk={handleRisk} />
+                    <EmailBody emailId={previewEmail.id} fallbackPreview={previewEmail.bodyPreview} onRisk={handleRisk}
+                      onRecipients={(id, to, cc) => setRecipients({ id, to, cc })} />
                   </div>
                 </>
   ) : null;

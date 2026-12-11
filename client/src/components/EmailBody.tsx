@@ -38,15 +38,19 @@ function linkify(text: string) {
   });
 }
 
-export default function EmailBody({ emailId, fallbackPreview, onRisk }: {
+export default function EmailBody({ emailId, fallbackPreview, onRisk, onRecipients }: {
   emailId: string; fallbackPreview?: string | null;
   /** Result of the phishing check of this email (so the list can show or drop its warning) */
   onRisk?: (emailId: string, level: string, reasons: string[]) => void;
+  /** Every To and Cc of the email, read from the mail server with the body */
+  onRecipients?: (emailId: string, to: string[], cc: string[]) => void;
 }) {
   const [loading, setLoading] = useState(true);
   const [body, setBody] = useState<{ contentType: 'html' | 'text'; content: string; risk?: EmailRisk | null } | null>(null);
   const onRiskRef = useRef(onRisk);
   onRiskRef.current = onRisk;
+  const onRecipientsRef = useRef(onRecipients);
+  onRecipientsRef.current = onRecipients;
   const [err, setErr] = useState<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
@@ -54,7 +58,7 @@ export default function EmailBody({ emailId, fallbackPreview, onRisk }: {
     let cancelled = false;
     setLoading(true); setBody(null); setErr(null);
     getEmailBody(emailId)
-      .then((b) => { if (!cancelled) { setBody(b); if (b.risk) onRiskRef.current?.(emailId, b.risk.level, b.risk.reasons); } })
+      .then((b) => { if (!cancelled) { setBody(b); onRecipientsRef.current?.(emailId, b.to || [], b.cc || []); if (b.risk) onRiskRef.current?.(emailId, b.risk.level, b.risk.reasons); } })
       .catch((e) => { if (!cancelled) setErr(e?.response?.data?.error || e.message); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };

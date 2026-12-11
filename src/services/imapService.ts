@@ -429,7 +429,7 @@ export async function moveMessage(
   }
 }
 
-export async function fetchImapMessageBody(accountId: string, folder: string, uid: number): Promise<{ contentType: 'html' | 'text'; content: string }> {
+export async function fetchImapMessageBody(accountId: string, folder: string, uid: number): Promise<{ contentType: 'html' | 'text'; content: string; to?: string[]; cc?: string[] }> {
   const { simpleParser } = await import('mailparser');
   const client = await openClient(accountId);
   try {
@@ -438,8 +438,13 @@ export async function fetchImapMessageBody(accountId: string, folder: string, ui
       const msg: any = await client.fetchOne(String(uid), { source: true }, { uid: true });
       if (!msg?.source) return { contentType: 'text', content: '' };
       const parsed = await simpleParser(msg.source as Buffer);
-      if (parsed.html) return { contentType: 'html', content: parsed.html };
-      return { contentType: 'text', content: parsed.text || '' };
+      const people = (h: any): string[] => (h ? (Array.isArray(h) ? h : [h]) : [])
+        .flatMap((x: any) => x.value || []).flatMap((a: any) => (a.group ? a.group : [a]))
+        .map((a: any) => (a.name && a.address && a.name.toLowerCase() !== a.address.toLowerCase() ? `${a.name} <${a.address}>` : a.address || a.name || ''))
+        .filter(Boolean);
+      const who = { to: people(parsed.to), cc: people(parsed.cc) };
+      if (parsed.html) return { contentType: 'html', content: parsed.html, ...who };
+      return { contentType: 'text', content: parsed.text || '', ...who };
     } finally {
       lock.release();
     }
