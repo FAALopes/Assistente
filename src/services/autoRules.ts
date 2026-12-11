@@ -2,7 +2,7 @@ import { prisma } from '../index';
 import { resolveFolderIdForAccounts } from './folderResolver';
 import { ruleMatchesEmail } from './ruleEngine';
 import { categoryMarksRead, isValidCategory, UNCATEGORIZED } from './categories';
-import { markRead, moveEmailToFolder as mailMoveToFolder } from './mailService';
+import { markRead, moveEmailToFolder as mailMoveToFolder, getComposeDefaults, sendComposed } from './mailService';
 
 // Automatic treatment: after each sync the rules are applied to the mail that arrived in AGORA
 // (unread, no priority, in the inbox). Each email is looked at once (autoRuledAt), so a revert
@@ -57,7 +57,7 @@ export async function autoApplyRules(): Promise<void> {
     for (const e of emails) {
       // First active rule that matches and has something to do with this email
       const rule = rules.find((r) => (!r.accountId || r.accountId === e.accountId)
-        && (r.category || r.markRead || (r.moveFolderId && r.accountId === e.accountId))
+        && (r.category || r.markRead || r.forwardTo || (r.moveFolderId && r.accountId === e.accountId))
         && ruleMatchesEmail(r, e));
       if (!rule) continue;
 
@@ -86,6 +86,18 @@ export async function autoApplyRules(): Promise<void> {
         }
       }
 
+      // Forward before moving: the move can change the message id. Once only (autoRuledAt).
+      let forwardedTo: string | null = null;
+      if (rule.forwardTo) {
+        try {
+          const d = await getComposeDefaults(cur.accountId, cur.externalId, 'forward');
+          await sendComposed(cur.accountId, cur.externalId, 'forward', { to: [rule.forwardTo], cc: [], subject: d.subject, html: '' });
+          forwardedTo = rule.forwardTo;
+        } catch (err: any) {
+          console.error('[AutoRules] forward failed:', err?.message);
+        }
+      }
+
       let movedFromFolder: string | null = null;
       let movedToFolder: string | null = null;
       if (rule.moveFolderId && rule.accountId === cur.accountId && cur.folder !== rule.moveFolderId) {
@@ -102,11 +114,11 @@ export async function autoApplyRules(): Promise<void> {
         }
       }
 
-      if (newCategory === UNCATEGORIZED && !markedRead && !movedToFolder) continue; // nothing was done
+      if (newCategory === UNCATEGORIZED && !markedRead && !movedToFolder && !forwardedTo) continue; // nothing was done
       await prisma.ruleApplication.create({
         data: {
           emailId: e.id, ruleId: rule.id, previousCategory: UNCATEGORIZED, newCategory,
-          auto: true, markedRead, movedFromFolder, movedToFolder,
+          auto: true, markedRead, movedFromFolder, movedToFolder, forwardedTo,
         },
       });
       counts.set(rule.id, (counts.get(rule.id) || 0) + 1);

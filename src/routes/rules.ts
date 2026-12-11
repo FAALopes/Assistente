@@ -73,6 +73,11 @@ router.post('/', async (req: Request, res: Response) => {
     const keepUnread = !markRead && req.body?.keepUnread === true;
     const moveFolderId: string | null = typeof req.body?.moveFolderId === 'string' && req.body.moveFolderId ? req.body.moveFolderId : null;
     let accountId: string | null = typeof req.body?.accountId === 'string' && req.body.accountId ? req.body.accountId : null;
+    const forwardTo: string | null = typeof req.body?.forwardTo === 'string' && req.body.forwardTo.trim() ? req.body.forwardTo.trim() : null;
+    if (forwardTo && !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(forwardTo)) {
+      res.status(400).json({ error: 'Endereço de reencaminhamento inválido' });
+      return;
+    }
     if (category !== null && (category === UNCATEGORIZED || !(await isValidCategory(category)))) {
       res.status(400).json({ error: 'Prioridade inválida' });
       return;
@@ -81,8 +86,8 @@ router.post('/', async (req: Request, res: Response) => {
       const f = accountId ? await prisma.mailFolder.findUnique({ where: { accountId_id: { accountId, id: moveFolderId } } }) : null;
       if (!f) { res.status(400).json({ error: 'Pasta inválida' }); return; }
     }
-    if (!category && !markRead && !moveFolderId) {
-      res.status(400).json({ error: 'Escolhe pelo menos o que a regra faz: prioridade, marcar como lido ou pasta' });
+    if (!category && !markRead && !moveFolderId && !forwardTo) {
+      res.status(400).json({ error: 'Escolhe pelo menos o que a regra faz: prioridade, marcar como lido, pasta ou reencaminhar' });
       return;
     }
     action = category && (Object.values(RuleAction) as string[]).includes(category) ? category : 'TODO';
@@ -123,7 +128,7 @@ router.post('/', async (req: Request, res: Response) => {
 
     // Check for duplicate rule
     const existing = await prisma.rule.findFirst({
-      where: { field, operator, value: value.trim(), category, markRead, moveFolderId, accountId, status: { not: 'REJECTED' } },
+      where: { field, operator, value: value.trim(), category, markRead, moveFolderId, forwardTo, accountId, status: { not: 'REJECTED' } },
     });
 
     if (existing) {
@@ -144,6 +149,7 @@ router.post('/', async (req: Request, res: Response) => {
         markRead,
         keepUnread,
         moveFolderId,
+        forwardTo,
         accountId,
         status: 'ACTIVE',
         confidence: confidence ? Math.min(100, Math.max(1, confidence)) : 100,

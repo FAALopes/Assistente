@@ -191,6 +191,7 @@ model Rule {
   keepUnread   Boolean      @default(false) // stays unread even if its priority marks as read
   accountId    String?      // only mail of this account (required to move)
   moveFolderId String?      // move to this folder of accountId
+  forwardTo    String?      // forward the email to this address (sent from the email's own mailbox)
   status       String       @default("ACTIVE") // ACTIVE | SUGGESTED (learned, waits for approval) | REJECTED
   confidence   Int          @default(100)
   timesApplied Int          @default(0)
@@ -298,6 +299,7 @@ model RuleApplication {
   markedRead       Boolean       @default(false) // the priority also marked it as read
   movedFromFolder  String?
   movedToFolder    String?
+  forwardedTo      String?       // the rule forwarded it to this address
   revertedAt       DateTime?
   acknowledgedAt   DateTime?
 

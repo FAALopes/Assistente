@@ -76,7 +76,7 @@ function RulesPanel({ open, onClose, accounts, foldersByAccount }: RulesPanelPro
 
   const handleCreate = async (values: any) => {
     const [accountId, moveFolderId] = values.folder ? String(values.folder).split(SEP) : [undefined, undefined];
-    if (!values.category && values.read !== 'READ' && !moveFolderId) {
+    if (!values.category && values.read !== 'READ' && !moveFolderId && !values.forwardTo?.trim()) {
       message.warning('Escolhe pelo menos o que a regra faz');
       return;
     }
@@ -85,6 +85,7 @@ function RulesPanel({ open, onClose, accounts, foldersByAccount }: RulesPanelPro
         field: values.field, operator: values.operator, value: values.value,
         category: values.category || null, markRead: values.read === 'READ', keepUnread: values.read === 'UNREAD',
         accountId: accountId || null, moveFolderId: moveFolderId || null,
+        forwardTo: values.forwardTo?.trim() || null,
       });
       message.success('Regra criada');
       form.resetFields();
@@ -113,6 +114,7 @@ function RulesPanel({ open, onClose, accounts, foldersByAccount }: RulesPanelPro
         {rule.category && (c ? <ColoredTag name={c.name} color={c.color} /> : <Tag>{rule.category}</Tag>)}
         {rule.markRead && <Tag>marcar como lido</Tag>}
         {rule.keepUnread && <Tag>deixar por ler</Tag>}
+        {rule.forwardTo && <Tag color="purple">reencaminha para {rule.forwardTo}</Tag>}
         {rule.moveFolderId && <Tag color="blue">→ {rule.folderName}{rule.accountName ? ` (${rule.accountName})` : ''}</Tag>}
       </Space>
     );
@@ -207,6 +209,9 @@ function RulesPanel({ open, onClose, accounts, foldersByAccount }: RulesPanelPro
                 treeNodeFilterProp="search"
                 listHeight={400}
               />
+            </Form.Item>
+            <Form.Item name="forwardTo" label="Reencaminhar para (sai da própria caixa do email)" style={{ marginBottom: 8 }}>
+              <Input placeholder="Ninguém" allowClear />
             </Form.Item>
             <Form.Item name="read" label="Lido / por ler" style={{ marginBottom: 12 }}>
               <Select allowClear placeholder="Conforme a prioridade" options={[

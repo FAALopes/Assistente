@@ -120,6 +120,7 @@ export interface Rule {
   keepUnread?: boolean; // stays unread even if its priority marks as read
   accountId?: string | null;
   moveFolderId?: string | null;
+  forwardTo?: string | null; // forwards the email to this address
   status?: 'ACTIVE' | 'SUGGESTED' | 'REJECTED';
   folderName?: string | null;
   accountName?: string | null;

@@ -177,7 +177,7 @@ router.get('/', async (req: Request, res: Response) => {
         const r = rules.get(a.ruleId);
         const moved = a.movedToFolder ? folderNames.get(`${e.accountId}|${a.movedToFolder}`) : null;
         return { ...e, autoRule: {
-          applicationId: a.id, rule: `${r ? ruleText(r) : '(regra apagada)'}${a.movedToFolder ? ` · → ${moved || 'pasta'}` : ''}`, newCategory: a.newCategory,
+          applicationId: a.id, rule: `${r ? ruleText(r) : '(regra apagada)'}${a.movedToFolder ? ` · → ${moved || 'pasta'}` : ''}${a.forwardedTo ? ` · reencaminhado para ${a.forwardedTo}` : ''}`, newCategory: a.newCategory,
           markedRead: a.markedRead, appliedAt: a.appliedAt,
         } };
       });
