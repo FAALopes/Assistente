@@ -69,6 +69,7 @@ router.post('/', async (req: Request, res: Response) => {
     // The old action column only keeps a valid value.
     const category: string | null = typeof req.body?.category === 'string' && req.body.category ? req.body.category : null;
     const markRead = req.body?.markRead === true;
+    const keepUnread = !markRead && req.body?.keepUnread === true;
     const moveFolderId: string | null = typeof req.body?.moveFolderId === 'string' && req.body.moveFolderId ? req.body.moveFolderId : null;
     let accountId: string | null = typeof req.body?.accountId === 'string' && req.body.accountId ? req.body.accountId : null;
     if (category !== null && (category === UNCATEGORIZED || !(await isValidCategory(category)))) {
@@ -140,6 +141,7 @@ router.post('/', async (req: Request, res: Response) => {
         action,
         category,
         markRead,
+        keepUnread,
         moveFolderId,
         accountId,
         status: 'ACTIVE',

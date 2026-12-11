@@ -117,6 +117,7 @@ export interface Rule {
   action: 'DELETE' | 'TODO' | 'SAVE_LATER' | 'SAVE_ONEDRIVE';
   category?: string | null; // priority it gives; null = none
   markRead?: boolean;
+  keepUnread?: boolean; // stays unread even if its priority marks as read
   accountId?: string | null;
   moveFolderId?: string | null;
   status?: 'ACTIVE' | 'SUGGESTED' | 'REJECTED';

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   Drawer, List, Button, Form, Input, Select, Tag, Space, Typography, Divider,
-  Popconfirm, message, Empty, Switch, Checkbox, TreeSelect,
+  Popconfirm, message, Empty, Switch, TreeSelect,
 } from 'antd';
 import { DeleteOutlined, PlusOutlined, ThunderboltOutlined, CheckOutlined, CloseOutlined } from '@ant-design/icons';
 import { getRules, createRule, deleteRule, getAutoRules, setAutoRules, setRuleStatus } from '../api';
@@ -72,14 +72,14 @@ function RulesPanel({ open, onClose, accounts, foldersByAccount }: RulesPanelPro
 
   const handleCreate = async (values: any) => {
     const [accountId, moveFolderId] = values.folder ? String(values.folder).split(SEP) : [undefined, undefined];
-    if (!values.category && !values.markRead && !moveFolderId) {
+    if (!values.category && values.read !== 'READ' && !moveFolderId) {
       message.warning('Escolhe pelo menos o que a regra faz');
       return;
     }
     try {
       await createRule({
         field: values.field, operator: values.operator, value: values.value,
-        category: values.category || null, markRead: !!values.markRead,
+        category: values.category || null, markRead: values.read === 'READ', keepUnread: values.read === 'UNREAD',
         accountId: accountId || null, moveFolderId: moveFolderId || null,
       });
       message.success('Regra criada');
@@ -108,6 +108,7 @@ function RulesPanel({ open, onClose, accounts, foldersByAccount }: RulesPanelPro
       <Space size={4} wrap>
         {rule.category && (c ? <ColoredTag name={c.name} color={c.color} /> : <Tag>{rule.category}</Tag>)}
         {rule.markRead && <Tag>marcar como lido</Tag>}
+        {rule.keepUnread && <Tag>deixar por ler</Tag>}
         {rule.moveFolderId && <Tag color="blue">→ {rule.folderName}{rule.accountName ? ` (${rule.accountName})` : ''}</Tag>}
       </Space>
     );
@@ -203,8 +204,11 @@ function RulesPanel({ open, onClose, accounts, foldersByAccount }: RulesPanelPro
                 listHeight={400}
               />
             </Form.Item>
-            <Form.Item name="markRead" valuePropName="checked" style={{ marginBottom: 12 }}>
-              <Checkbox>Marcar como lido</Checkbox>
+            <Form.Item name="read" label="Lido / por ler" style={{ marginBottom: 12 }}>
+              <Select allowClear placeholder="Conforme a prioridade" options={[
+                { value: 'READ', label: 'Marcar como lido' },
+                { value: 'UNREAD', label: 'Deixar por ler' },
+              ]} />
             </Form.Item>
             <Space>
               <Button type="primary" htmlType="submit">Criar</Button>

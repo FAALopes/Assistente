@@ -188,6 +188,7 @@ model Rule {
   action       RuleAction
   category     String?      // priority it gives (Category.key); null = none
   markRead     Boolean      @default(false) // also mark as read
+  keepUnread   Boolean      @default(false) // stays unread even if its priority marks as read
   accountId    String?      // only mail of this account (required to move)
   moveFolderId String?      // move to this folder of accountId
   status       String       @default("ACTIVE") // ACTIVE | SUGGESTED (learned, waits for approval) | REJECTED

@@ -76,7 +76,7 @@ export async function autoApplyRules(): Promise<void> {
       }
 
       let markedRead = false;
-      if (rule.markRead || (newCategory !== UNCATEGORIZED && await categoryMarksRead(newCategory))) {
+      if (!rule.keepUnread && (rule.markRead || (newCategory !== UNCATEGORIZED && await categoryMarksRead(newCategory)))) {
         try {
           await markRead(cur.accountId, cur.externalId);
           await prisma.email.update({ where: { id: e.id }, data: { isRead: true } });
