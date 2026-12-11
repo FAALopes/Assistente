@@ -284,6 +284,36 @@ router.post('/folders/forget-recent', async (req: Request, res: Response) => {
   }
 });
 
+// PATCH /api/emails/bulk/category - Bulk update category
+// (must stay before /:id/category, which would otherwise take "bulk" for an email id)
+router.patch('/bulk/category', async (req: Request, res: Response) => {
+  try {
+    const { ids, category } = req.body;
+
+    if (!ids || !Array.isArray(ids) || !category) {
+      res.status(400).json({ error: 'ids (array) and category are required' });
+      return;
+    }
+    if (typeof category !== 'string' || !(await isValidCategory(category))) {
+      res.status(400).json({ error: 'Invalid category' });
+      return;
+    }
+
+    const result = await prisma.email.updateMany({
+      where: { id: { in: ids } },
+      data: { category, categorySetAt: new Date() },
+    });
+    await markReadForCategory(category, ids);
+    const sample = await prisma.email.findMany({ where: { id: { in: ids } }, select: { from: true }, distinct: ['from'], take: 50 });
+    for (const e of sample) await learnCategory(e, category);
+
+    res.json({ updated: result.count });
+  } catch (error) {
+    console.error('Error bulk updating category:', error);
+    res.status(500).json({ error: 'Failed to bulk update category' });
+  }
+});
+
 // PATCH /api/emails/:id/category - Update email category
 router.patch('/:id/category', async (req: Request, res: Response) => {
   try {
@@ -320,35 +350,6 @@ router.patch('/:id/category', async (req: Request, res: Response) => {
   } catch (error) {
     console.error('Error updating email category:', error);
     res.status(500).json({ error: 'Failed to update email category' });
-  }
-});
-
-// PATCH /api/emails/bulk/category - Bulk update category
-router.patch('/bulk/category', async (req: Request, res: Response) => {
-  try {
-    const { ids, category } = req.body;
-
-    if (!ids || !Array.isArray(ids) || !category) {
-      res.status(400).json({ error: 'ids (array) and category are required' });
-      return;
-    }
-    if (typeof category !== 'string' || !(await isValidCategory(category))) {
-      res.status(400).json({ error: 'Invalid category' });
-      return;
-    }
-
-    const result = await prisma.email.updateMany({
-      where: { id: { in: ids } },
-      data: { category },
-    });
-    await markReadForCategory(category, ids);
-    const sample = await prisma.email.findMany({ where: { id: { in: ids } }, select: { from: true }, distinct: ['from'], take: 50 });
-    for (const e of sample) await learnCategory(e, category);
-
-    res.json({ updated: result.count });
-  } catch (error) {
-    console.error('Error bulk updating category:', error);
-    res.status(500).json({ error: 'Failed to bulk update category' });
   }
 });
 

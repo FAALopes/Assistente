@@ -23,6 +23,11 @@ async function suggest(value: string, what: { category?: string | null; accountI
     where: { field: 'FROM', operator: 'CONTAINS', value, category, moveFolderId, markRead },
   });
   if (exists) return;
+  // Nothing to suggest when an active rule already does this for the sender ("linkedin.com")
+  const active = await prisma.rule.findMany({ where: { field: 'FROM', operator: 'CONTAINS', status: 'ACTIVE' } });
+  const covered = active.some((r) => value.includes(r.value.toLowerCase())
+    && (!category || r.category === category) && (!moveFolderId || r.moveFolderId === moveFolderId) && (!markRead || r.markRead));
+  if (covered) return;
   await prisma.rule.create({
     data: {
       field: 'FROM', operator: 'CONTAINS', value, action: 'TODO', category, markRead,
