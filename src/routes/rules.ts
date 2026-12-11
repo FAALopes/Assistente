@@ -4,6 +4,7 @@ import { RuleField, RuleOperator, RuleAction } from '@prisma/client';
 type EmailCategory = string;
 import { prisma } from '../index';
 import { applySuggestions, ruleCategory } from '../services/ruleEngine';
+import { resolveFolderIdForAccounts } from '../services/folderResolver';
 import { isValidCategory, UNCATEGORIZED } from '../services/categories';
 import { markUnread, moveEmailToFolder as mailMoveToFolder } from '../services/mailService';
 
@@ -500,16 +501,18 @@ router.post('/suggest', async (req: Request, res: Response) => {
         where: { id: { in: emailIds } },
       });
     } else {
-      // Default: get uncategorized emails
-      emails = await prisma.email.findMany({
-        where: { category: 'UNCATEGORIZED' },
-        take: 100,
+      // Default: what is in AGORA (unread, uncategorised, in an inbox), never the trash or other folders
+      const ids = (await prisma.emailAccount.findMany({ select: { id: true } })).map((a) => a.id);
+      const inbox = await resolveFolderIdForAccounts(ids, 'inbox');
+      const pairs = [...inbox.entries()].map(([accountId, folder]) => ({ accountId, folder }));
+      emails = pairs.length === 0 ? [] : await prisma.email.findMany({
+        where: { category: 'UNCATEGORIZED', isRead: false, OR: pairs },
         orderBy: { receivedAt: 'desc' },
       });
     }
 
-    // Fetch all rules
-    const rules = await prisma.rule.findMany();
+    // Only approved rules
+    const rules = await prisma.rule.findMany({ where: { status: 'ACTIVE' } });
 
     if (rules.length === 0) {
       res.json({
