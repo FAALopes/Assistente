@@ -953,4 +953,23 @@ router.post('/triage/override', async (req: Request, res: Response) => {
   }
 });
 
+// GET /api/emails/:id - One email, in the same shape as the list (to open it from elsewhere)
+router.get('/:id', async (req: Request, res: Response) => {
+  try {
+    const e = await prisma.email.findUnique({
+      where: { id: String(req.params.id) },
+      include: { account: { select: { id: true, email: true, displayName: true } } },
+    });
+    if (!e) return res.status(404).json({ error: 'Email não encontrado' });
+    const links = await prisma.emailTopic.findMany({
+      where: { emailId: e.id, removedAt: null },
+      select: { topic: { select: { id: true, name: true, color: true, archived: true } } },
+    });
+    res.json(links.length ? { ...e, topics: links.map((l) => l.topic) } : e);
+  } catch (error) {
+    console.error('Error fetching email:', error);
+    res.status(500).json({ error: 'Failed to fetch email' });
+  }
+});
+
 export default router;

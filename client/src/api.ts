@@ -606,6 +606,11 @@ export async function deleteSenderLogin(id: string): Promise<void> {
   await api.delete(`/api/sender-logins/${id}`);
 }
 
+export async function getEmailById(id: string): Promise<Email> {
+  const { data } = await api.get<Email>(`/api/emails/${id}`);
+  return data;
+}
+
 export async function markEmailRead(id: string, manual = false): Promise<void> {
   await api.post(`/api/emails/${id}/read`, manual ? { manual: true } : {});
 }

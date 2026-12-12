@@ -10,9 +10,10 @@ const { Text } = Typography;
 interface Props {
   applications: RuleApplicationRecord[];
   onRefresh: () => void;
+  onOpenEmail?: (id: string) => void;
 }
 
-function RecentApplicationsBanner({ applications, onRefresh }: Props) {
+function RecentApplicationsBanner({ applications, onRefresh, onOpenEmail }: Props) {
   const [modalOpen, setModalOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -99,9 +100,19 @@ function RecentApplicationsBanner({ applications, onRefresh }: Props) {
               <List.Item.Meta
                 title={
                   <Space>
-                    <Text style={{ fontSize: 13 }}>
-                      {app.email?.subject || '(sem assunto)'}
-                    </Text>
+                    {app.email && onOpenEmail ? (
+                      <a
+                        style={{ fontSize: 13 }}
+                        title="Abrir o email"
+                        onClick={() => { setModalOpen(false); onOpenEmail(app.email!.id); }}
+                      >
+                        {app.email.subject || '(sem assunto)'}
+                      </a>
+                    ) : (
+                      <Text style={{ fontSize: 13 }}>
+                        {app.email?.subject || '(sem assunto)'}
+                      </Text>
+                    )}
                     <CategoryTag categoryKey={app.previousCategory} style={{ fontSize: 10 }} />
                     <span style={{ color: '#8c8c8c' }}>→</span>
                     <CategoryTag categoryKey={app.newCategory} style={{ fontSize: 10 }} />

@@ -35,7 +35,7 @@ import CategoriesPanel from './components/CategoriesPanel';
 import { reloadCategories } from './categories';
 import { getViewCounts, type ViewCounts, getTopics, addToTopic, removeFromTopic, type Topic } from './api';
 import { TopicTag, TopicPickerModal, TopicsPanel } from './topics';
-import { getAccounts, getEmails, getFoldersByAccount, syncEmails, getSyncStatus, getLatestSyncJob, cancelSyncJob, getSuggestions, deleteEmail, markEmailRead, previewRuleApplication, applyRules, getRecentApplications, logout } from './api';
+import { getAccounts, getEmails, getFoldersByAccount, syncEmails, getSyncStatus, getLatestSyncJob, cancelSyncJob, getSuggestions, deleteEmail, markEmailRead, getEmailById, previewRuleApplication, applyRules, getRecentApplications, logout } from './api';
 import type {
   EmailAccount,
   Email,
@@ -770,6 +770,11 @@ function App() {
             onRefresh={() => {
               fetchRecentApplications();
               fetchEmails();
+            }}
+            onOpenEmail={(id) => {
+              getEmailById(id)
+                .then(handleOpenEmail)
+                .catch(() => message.error('Este email já não existe (foi apagado ou movido)'));
             }}
           />
           <SuggestionBanner
