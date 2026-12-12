@@ -99,6 +99,12 @@ router.get('/', async (req: Request, res: Response) => {
       where.AND = [{ OR: pairs.length > 0 ? pairs : [{ id: '__none__' }] }, { category: { not: 'UNCATEGORIZED' } }];
     }
 
+    // An Assunto: every email in it, whatever the mailbox or folder
+    if (req.query.topic && typeof req.query.topic === 'string') {
+      const links = await prisma.emailTopic.findMany({ where: { topicId: req.query.topic, removedAt: null }, select: { emailId: true } });
+      where.id = { in: links.map((l) => l.emailId) };
+    }
+
     // "SPAM": everything sitting in the junk folder of every mailbox
     if (req.query.spam === '1' || req.query.spam === 'true') {
       const ids = (await prisma.emailAccount.findMany({ select: { id: true } })).map((a) => a.id);
@@ -181,6 +187,21 @@ router.get('/', async (req: Request, res: Response) => {
           markedRead: a.markedRead, appliedAt: a.appliedAt,
         } };
       });
+    }
+
+    // The Assuntos of each email (the links are few: read them all and match here)
+    const topicLinks = await prisma.emailTopic.findMany({
+      where: { removedAt: null },
+      select: { emailId: true, topic: { select: { id: true, name: true, color: true, archived: true } } },
+    });
+    if (topicLinks.length > 0) {
+      const byEmail = new Map<string, { id: string; name: string; color: string | null; archived: boolean }[]>();
+      for (const l of topicLinks) {
+        const list = byEmail.get(l.emailId) ?? [];
+        list.push(l.topic);
+        byEmail.set(l.emailId, list);
+      }
+      emails = emails.map((e: any) => (byEmail.has(e.id) ? { ...e, topics: byEmail.get(e.id) } : e));
     }
 
     res.json({

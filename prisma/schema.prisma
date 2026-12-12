@@ -140,6 +140,7 @@ model Email {
   riskCheckedAt  DateTime?
   autoRuledAt    DateTime?     // automatic rules already looked at it (never again, even after a revert)
   manualReadAt   DateTime?     // the user marked it as read with the menu (learning signal)
+  topics         EmailTopic[]
   createdAt      DateTime      @default(now())
 
   @@index([accountId])
@@ -366,4 +367,32 @@ model UsedAddress {
   lastUsedAt DateTime @default(now())
 
   @@map("used_addresses")
+}
+
+// Assuntos: themes the user groups mail into (an email can be in several).
+model Topic {
+  id        String       @id @default(uuid())
+  name      String
+  color     String?
+  archived  Boolean      @default(false)
+  createdAt DateTime     @default(now())
+  links     EmailTopic[]
+
+  @@map("topics")
+}
+
+// An email in a topic. auto = joined on its own (same conversation); removedAt = the user took it
+// out (kept so the automatic join never puts it back).
+model EmailTopic {
+  emailId   String
+  topicId   String
+  email     Email     @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  topic     Topic     @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  auto      Boolean   @default(false)
+  removedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@id([emailId, topicId])
+  @@index([topicId])
+  @@map("email_topics")
 }

@@ -4,6 +4,7 @@ import {
   ClockCircleOutlined,
   CheckSquareOutlined,
   CloudUploadOutlined,
+  TagsOutlined,
 } from '@ant-design/icons';
 import { bulkUpdateCategory, bulkDeleteEmails } from '../api';
 import { EmailCategory } from '../types';
@@ -11,9 +12,10 @@ import { EmailCategory } from '../types';
 interface EmailActionsProps {
   selectedIds: string[];
   onActionComplete: () => void;
+  onTopic?: () => void; // put the selection in an Assunto
 }
 
-function EmailActions({ selectedIds, onActionComplete }: EmailActionsProps) {
+function EmailActions({ selectedIds, onActionComplete, onTopic }: EmailActionsProps) {
   const count = selectedIds.length;
 
   const handleCategory = async (category: EmailCategory) => {
@@ -59,6 +61,11 @@ function EmailActions({ selectedIds, onActionComplete }: EmailActionsProps) {
           {count} email{count !== 1 ? 's' : ''} selecionado{count !== 1 ? 's' : ''}
         </span>
         <Space wrap>
+          {onTopic && (
+            <Button icon={<TagsOutlined />} style={{ borderColor: '#722ed1', color: '#722ed1' }} onClick={onTopic}>
+              Tópico
+            </Button>
+          )}
           <Button
             danger
             icon={<DeleteOutlined />}

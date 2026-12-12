@@ -61,6 +61,8 @@ export interface Email {
   riskReasons?: string[] | null;
   /** AGORA tratados view only: the automatic rule that treated it */
   autoRule?: { applicationId: string; rule: string; newCategory: string; markedRead: boolean; appliedAt: string };
+  /** Assuntos the email is in */
+  topics?: { id: string; name: string; color: string | null; archived: boolean }[];
   createdAt: string;
   account?: {
     id: string;
@@ -146,6 +148,7 @@ export interface EmailFilters {
   tratar?: boolean; // categorised mail in the inbox of every mailbox
   agoraTratados?: boolean; // mail the automatic rules took out of AGORA
   spam?: boolean; // junk folder of every mailbox
+  topic?: string; // an Assunto: all its emails, whatever the mailbox or folder
   page?: number;
   limit?: number;
   sortField?: string;

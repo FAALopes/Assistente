@@ -17,6 +17,7 @@ export const BUILTIN_CATEGORIES: CategoryInfo[] = [
   { key: 'INBOX', name: 'Caixa de entrada', color: null, sortOrder: 10, builtin: true },
   { key: 'TODO', name: 'Tratar depois', color: '#1677ff', sortOrder: 20, builtin: true },
   { key: 'DELETE', name: 'Apagar', color: '#f5222d', sortOrder: 30, builtin: true },
+  { key: 'ONGOING', name: 'Ongoing', color: '#722ed1', sortOrder: 25, builtin: true }, // given when an email is put in a Tópico
   { key: 'SAVE_LATER', name: 'Guardar', color: '#52c41a', sortOrder: 40, builtin: true },
   { key: 'SAVE_ONEDRIVE', name: 'OneDrive', color: '#13c2c2', sortOrder: 50, builtin: true },
   { key: UNCATEGORIZED, name: 'Sem prioridade', color: null, sortOrder: 60, builtin: true },

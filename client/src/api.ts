@@ -619,3 +619,33 @@ export async function getUsedAddresses(): Promise<string[]> {
 export async function forgetUsedAddress(address: string): Promise<void> {
   await api.delete(`/api/emails/used-addresses/${encodeURIComponent(address)}`);
 }
+
+// ---- Assuntos (topics) ----
+export interface Topic { id: string; name: string; color: string | null; archived: boolean; count: number }
+export async function getTopics(): Promise<Topic[]> {
+  const { data } = await api.get<Topic[]>('/api/topics');
+  return data;
+}
+/** Creates the topic; if one with that name exists, returns that one */
+export async function createTopic(name: string): Promise<Topic> {
+  try {
+    const { data } = await api.post<Topic>('/api/topics', { name });
+    return data;
+  } catch (e: any) {
+    if (e?.response?.status === 409 && e.response.data?.topic) return e.response.data.topic;
+    throw e;
+  }
+}
+export async function updateTopic(id: string, body: { name?: string; archived?: boolean }): Promise<void> {
+  await api.patch(`/api/topics/${id}`, body);
+}
+export async function deleteTopic(id: string): Promise<void> {
+  await api.delete(`/api/topics/${id}`);
+}
+export async function addToTopic(id: string, ids: string[]): Promise<{ added: number; joined: number }> {
+  const { data } = await api.post<{ added: number; joined: number }>(`/api/topics/${id}/emails`, { ids });
+  return data;
+}
+export async function removeFromTopic(id: string, emailId: string): Promise<void> {
+  await api.delete(`/api/topics/${id}/emails/${emailId}`);
+}

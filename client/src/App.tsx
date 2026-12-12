@@ -33,7 +33,8 @@ import EmailActionsPanel from './components/EmailActionsPanel';
 import ConfigPanel from './components/ConfigPanel';
 import CategoriesPanel from './components/CategoriesPanel';
 import { reloadCategories } from './categories';
-import { getViewCounts, type ViewCounts } from './api';
+import { getViewCounts, type ViewCounts, getTopics, addToTopic, removeFromTopic, type Topic } from './api';
+import { TopicTag, TopicPickerModal, TopicsPanel } from './topics';
 import { getAccounts, getEmails, getFoldersByAccount, syncEmails, getSyncStatus, getLatestSyncJob, cancelSyncJob, getSuggestions, deleteEmail, markEmailRead, previewRuleApplication, applyRules, getRecentApplications, logout } from './api';
 import type {
   EmailAccount,
@@ -127,6 +128,12 @@ function App() {
     const t = setInterval(refreshCounts, 60_000);
     return () => clearInterval(t);
   }, [refreshCounts]);
+  // Assuntos: the list in the sidebar, and the emails waiting to be put in one (picker open)
+  const [topics, setTopics] = useState<Topic[]>([]);
+  const refreshTopics = useCallback(() => { getTopics().then(setTopics).catch(() => {}); }, []);
+  useEffect(() => { refreshTopics(); }, [refreshTopics]);
+  const [topicPick, setTopicPick] = useState<string[] | null>(null);
+
   const badge = (n?: number) => (n == null ? null : (
     <span style={{ marginLeft: 6, fontWeight: 400, opacity: 0.75 }}>{n.toLocaleString('pt-PT')}</span>
   ));
@@ -140,13 +147,16 @@ function App() {
       if (seq !== fetchSeq.current) return;
       setEmails(result.data);
       setTotal(result.total);
+      // The open email follows the list (its Assuntos may have changed)
+      setPreviewEmail((p) => (p ? result.data.find((e) => e.id === p.id) ?? p : p));
       refreshCounts();
+      refreshTopics();
     } catch {
       if (seq === fetchSeq.current) message.error('Erro ao carregar emails');
     } finally {
       if (seq === fetchSeq.current) setLoading(false);
     }
-  }, [filters, refreshCounts]);
+  }, [filters, refreshCounts, refreshTopics]);
 
   // Changing view empties the list at once, with the click; the new mail fills it when it arrives
   const clearList = () => {
@@ -328,12 +338,33 @@ function App() {
   };
 
   const handleFilterChange = (newFilters: Partial<EmailFilters>) => {
-    if (['agora', 'agoraTratados', 'tratar', 'inboxes', 'spam', 'account', 'folder'].some((k) => k in newFilters)) clearList();
+    if (['agora', 'agoraTratados', 'tratar', 'inboxes', 'spam', 'account', 'folder', 'topic'].some((k) => k in newFilters)) clearList();
+    // Any other view leaves the Assunto
+    const leavesTopic = !('topic' in newFilters)
+      && ['agora', 'agoraTratados', 'tratar', 'inboxes', 'spam', 'account', 'folder'].some((k) => k in newFilters);
     // Any other view (AGORA, a folder, an account...) leaves "AGORA tratados"
     const leavesAuto = !('agoraTratados' in newFilters)
       && ['agora', 'tratar', 'inboxes', 'spam', 'account', 'folder'].some((k) => k in newFilters);
-    setFilters((prev) => ({ ...prev, ...newFilters, ...(leavesAuto ? { agoraTratados: undefined } : {}), page: 1 }));
+    setFilters((prev) => ({ ...prev, ...newFilters, ...(leavesAuto ? { agoraTratados: undefined } : {}), ...(leavesTopic ? { topic: undefined } : {}), page: 1 }));
     setSelectedIds([]);
+  };
+
+  const openTopic = (id: string) => {
+    setTab('mail');
+    if (filters.topic === id) { clearList(); fetchEmails(); return; }
+    handleFilterChange({ topic: id, agora: undefined, agoraTratados: undefined, tratar: undefined, inboxes: undefined, spam: undefined, account: undefined, folder: undefined, category: undefined, search: undefined });
+    if (isMobile) setCollapsed(true);
+  };
+  const putInTopic = async (topicId: string) => {
+    if (!topicPick) return;
+    const r = await addToTopic(topicId, topicPick);
+    message.success(`${r.added} email${r.added !== 1 ? 's' : ''} no tópico${r.joined ? ` · mais ${r.joined} da mesma conversa` : ''}`);
+    setSelectedIds([]);
+    fetchEmails();
+  };
+  const takeOutOfTopic = async (topicId: string, emailId: string) => {
+    try { await removeFromTopic(topicId, emailId); fetchEmails(); }
+    catch { message.error('Erro ao tirar do tópico'); }
   };
 
   const handleActionComplete = () => {
@@ -479,6 +510,14 @@ function App() {
                       );
                     })()}
                     <div><strong>Data:</strong> {new Date(previewEmail.receivedAt).toLocaleString('pt-PT')}</div>
+                    <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
+                      {(previewEmail.topics || []).map((t) => (
+                        <TopicTag key={t.id} name={t.name} onClick={() => { setPopupOpen(false); openTopic(t.id); }}
+                          onClose={() => takeOutOfTopic(t.id, previewEmail.id)} />
+                      ))}
+                      <Button type="link" size="small" style={{ padding: 0, height: 20, fontSize: 12 }}
+                        onClick={() => setTopicPick([previewEmail.id])}>+ Tópico</Button>
+                    </div>
                   </div>
                   {previewEmail.hasAttachments && (
                     <SaveAttachmentsSection key={previewEmail.id} email={previewEmail} />
@@ -536,6 +575,14 @@ function App() {
             }
             onAccountUpdated={fetchAccounts}
             onSyncAccount={handleSync}
+          />
+        )}
+        {!collapsed && (
+          <TopicsPanel
+            topics={topics}
+            selectedId={tab === 'mail' ? filters.topic : undefined}
+            onSelect={openTopic}
+            onChanged={() => { refreshTopics(); if (filters.topic) fetchEmails(); }}
           />
         )}
       </Sider>
@@ -618,8 +665,8 @@ function App() {
               </Button>
             </Tooltip>
             <Button
-              type={tab === 'mail' && !filters.inboxes && !filters.spam && !filters.agora && !filters.tratar && !filters.agoraTratados ? 'primary' : 'text'}
-              onClick={() => { setTab('mail'); if (filters.inboxes || filters.spam || filters.agora || filters.tratar || filters.agoraTratados) handleFilterChange({ inboxes: undefined, spam: undefined, agora: undefined, tratar: undefined, agoraTratados: undefined }); }}
+              type={tab === 'mail' && !filters.inboxes && !filters.spam && !filters.agora && !filters.tratar && !filters.agoraTratados && !filters.topic ? 'primary' : 'text'}
+              onClick={() => { setTab('mail'); if (filters.inboxes || filters.spam || filters.agora || filters.tratar || filters.agoraTratados || filters.topic) handleFilterChange({ inboxes: undefined, spam: undefined, agora: undefined, tratar: undefined, agoraTratados: undefined, topic: undefined }); }}
               style={{ fontWeight: 600 }}
             >
               Emails
@@ -731,10 +778,29 @@ function App() {
             onApply={handleApplySuggestions}
           />
 
+          {filters.topic && (() => {
+            const t = topics.find((x) => x.id === filters.topic);
+            return (
+              <div style={{ marginBottom: 12, padding: '8px 14px', background: '#f9f0ff', border: '1px solid #d3adf7', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <TagsOutlined style={{ color: '#722ed1' }} />
+                <strong>Tópico: {t?.name || '…'}</strong>
+                <span style={{ color: '#8c8c8c' }}>{total} email{total !== 1 ? 's' : ''}, de todas as caixas e pastas{t?.archived ? ' · arquivado' : ''}</span>
+              </div>
+            );
+          })()}
+          <TopicPickerModal
+            open={!!topicPick}
+            topics={topics}
+            count={topicPick?.length || 0}
+            onClose={() => setTopicPick(null)}
+            onPick={putInTopic}
+          />
+
           {selectedIds.length > 0 && (
             <EmailActions
               selectedIds={selectedIds}
               onActionComplete={handleActionComplete}
+              onTopic={() => setTopicPick(selectedIds)}
             />
           )}
 
@@ -757,6 +823,7 @@ function App() {
                   selectedEmailId={previewEmail?.id || null}
                   onRefresh={fetchEmails}
                   onCategoryLocal={handleCategoryLocal}
+                  onOpenTopic={openTopic}
                   onManageCategories={() => setCategoriesOpen(true)}
                   foldersByAccount={foldersByAccount}
                   compact={isMobile}

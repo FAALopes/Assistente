@@ -1,3 +1,4 @@
+import { joinConversations } from './topics';
 import { scanNewInboxRisk } from './riskScan';
 import { autoApplyRules } from './autoRules';
 import { prisma } from '../index';
@@ -500,6 +501,7 @@ export async function startSyncJob(accountIds?: string[]): Promise<string> {
       console.log(`[SyncJob ${job.id}] ${state.cancelled ? 'cancelled' : 'done'}: ${state.emailsSynced} synced, ${state.emailsRemoved} removed, ${state.errors.length} errors`);
       // Phishing check of the new inbox mail, then the automatic rules (background)
       void scanNewInboxRisk().catch(() => {}).then(() => autoApplyRules());
+      void joinConversations();
     } catch (e: any) {
       console.error(`[SyncJob ${job.id}] fatal:`, e);
       await updateJob(job.id, {

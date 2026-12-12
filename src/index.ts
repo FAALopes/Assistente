@@ -16,6 +16,7 @@ import configRoutes from './routes/config';
 import syncRoutes from './routes/sync';
 import archiveRoutes from './routes/archive';
 import categoryRoutes from './routes/categories';
+import topicRoutes from './routes/topics';
 import senderLoginRoutes from './routes/senderLogins';
 import claudeRoutes from './routes/claude';
 import { cleanupOrphanClaudeRequests } from './services/claudeAgent';
@@ -90,6 +91,7 @@ app.use('/api/config', configRoutes);
 app.use('/api/sync', syncRoutes);
 app.use('/api/archive', archiveRoutes);
 app.use('/api/categories', categoryRoutes);
+app.use('/api/topics', topicRoutes);
 app.use('/api/sender-logins', senderLoginRoutes);
 app.use('/api/claude', claudeRoutes);
 

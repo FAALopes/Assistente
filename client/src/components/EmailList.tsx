@@ -21,6 +21,7 @@ import type { EmailAction } from '../types';
 import type { ColumnsType } from 'antd/es/table';
 import { EmailCategory } from '../types';
 import { useCategories, categoryName, ColoredTag } from '../categories';
+import { TopicTag } from '../topics';
 import type {
   Email,
   EmailAccount,
@@ -47,6 +48,7 @@ interface EmailListProps {
   onRefresh?: () => void;
   onCategoryLocal?: (id: string, cat: EmailCategory) => void;
   onManageCategories?: () => void;
+  onOpenTopic?: (topicId: string) => void;
   foldersByAccount?: FoldersByAccount;
   onMoved?: () => void;
   /** Phone: only sender, subject and date, no sideways scroll */
@@ -71,6 +73,7 @@ function EmailList({
   onRefresh,
   onCategoryLocal,
   onManageCategories,
+  onOpenTopic,
   foldersByAccount,
   onMoved,
   compact,
@@ -370,6 +373,9 @@ function EmailList({
             <span style={{ fontWeight: record.isRead ? 400 : 700, color: record.isRead ? '#737373' : '#000' }}>
               {subject || '(sem assunto)'}
             </span>
+            {(record.topics || []).map((t) => (
+              <TopicTag key={t.id} name={t.name} onClick={onOpenTopic ? () => onOpenTopic(t.id) : undefined} />
+            ))}
             {suggestion && (
               <Tag color="orange" style={{ fontSize: 11 }}>
                 Sugestao: {categoryName(categories, suggestion.suggestedCategory)}
