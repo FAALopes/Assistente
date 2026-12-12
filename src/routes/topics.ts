@@ -74,11 +74,12 @@ router.post('/:id/emails', async (req: Request, res: Response) => {
         update: { removedAt: null, auto: false },
       });
     }
-    // A Tópico means work in progress: the emails the user put in it get the priority "Ongoing"
-    await prisma.email.updateMany({ where: { id: { in: found.map((e) => e.id) } }, data: { category: 'ONGOING', categorySetAt: new Date() } });
     if (topic.archived) await prisma.topic.update({ where: { id: topicId }, data: { archived: false } });
     const joined = await joinConversations(topicId);
-    res.json({ added: found.length, joined });
+    // A Tópico means work in progress: the emails put in it now (and the rest of their conversations
+    // joined with them) get the priority "Ongoing". Replies arriving later keep theirs, to show up in AGORA.
+    await prisma.email.updateMany({ where: { id: { in: [...found.map((e) => e.id), ...joined] } }, data: { category: 'ONGOING', categorySetAt: new Date() } });
+    res.json({ added: found.length, joined: joined.length });
   } catch (e: any) {
     console.error('Error adding to topic:', e?.message);
     res.status(500).json({ error: 'Failed to add to topic' });

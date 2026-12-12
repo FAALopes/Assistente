@@ -14,10 +14,10 @@ let running = false;
  * Adds to their topics the emails of the same conversation.
  * topicId: only that topic, looking at all the mail (after the user put emails in it);
  * otherwise every open topic, looking at the mail synced in the last 3 days.
- * Returns how many emails were added.
+ * Returns the emails added.
  */
-export async function joinConversations(topicId?: string): Promise<number> {
-  if (running && !topicId) return 0;
+export async function joinConversations(topicId?: string): Promise<string[]> {
+  if (running && !topicId) return [];
   if (!topicId) running = true;
   try {
     const own = new Set((await prisma.emailAccount.findMany({ select: { email: true } })).map((a) => a.email.toLowerCase()));
@@ -36,7 +36,7 @@ export async function joinConversations(topicId?: string): Promise<number> {
       topics.set(l.topicId, people);
       for (const a of [...addresses(l.email.from), ...addresses(l.email.to)]) if (!own.has(a)) people.add(a);
     }
-    if (byKey.size === 0) return 0;
+    if (byKey.size === 0) return [];
 
     const since = new Date(Date.now() - 3 * 24 * 3600_000);
     const candidates = await prisma.email.findMany({
@@ -52,7 +52,7 @@ export async function joinConversations(topicId?: string): Promise<number> {
         if (people.some((a) => known.has(a))) wanted.push({ emailId: e.id, topicId: tid });
       }
     }
-    if (wanted.length === 0) return 0;
+    if (wanted.length === 0) return [];
     // Already in (or taken out by the user): left as they are
     const existing = await prisma.emailTopic.findMany({
       where: { emailId: { in: [...new Set(wanted.map((w) => w.emailId))] } },
@@ -60,13 +60,13 @@ export async function joinConversations(topicId?: string): Promise<number> {
     });
     const has = new Set(existing.map((x) => `${x.emailId}|${x.topicId}`));
     const add = wanted.filter((w) => !has.has(`${w.emailId}|${w.topicId}`));
-    if (add.length === 0) return 0;
+    if (add.length === 0) return [];
     const r = await prisma.emailTopic.createMany({ data: add.map((w) => ({ ...w, auto: true })), skipDuplicates: true });
     if (r.count > 0) console.log(`[Topics] ${r.count} emails juntados ao seu assunto`);
-    return r.count;
+    return add.map((w) => w.emailId);
   } catch (e: any) {
     console.error('[Topics] join failed:', e?.message || e);
-    return 0;
+    return [];
   } finally {
     if (!topicId) running = false;
   }
